@@ -1,0 +1,11 @@
+[Unit]
+Description=PULSE public-holiday refresh, daily (REQ-HOL-02)
+
+[Timer]
+OnBootSec=3min
+OnCalendar=*-*-* 06:00:00
+Persistent=true
+Unit=pulse-job@holidays.service
+
+[Install]
+WantedBy=timers.target

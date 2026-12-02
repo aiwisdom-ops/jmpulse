@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Team Calendar — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  :root {
+    --ev-enrollment: #2F62AE; --ev-followup: #C17D2E; --ev-sitevisit: #0E8A8A; --ev-meeting: #2A9D6F;
+    --ev-training: #8A5CC2; --ev-timeoff: #C85C56; --ev-holiday: #B5487A; --ev-other: #62707F;
+  }
+  :root[data-theme="dark"] {
+    --ev-enrollment: #5B9BE6; --ev-followup: #D9A04A; --ev-sitevisit: #3FBFBF; --ev-meeting: #3FB98A;
+    --ev-training: #B88BE8; --ev-timeoff: #E07A73; --ev-holiday: #E58AB5; --ev-other: #A8A49B;
+  }
+  .cal-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .cal-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .cal-nav { display: flex; align-items: center; gap: 8px; }
+  .cal-nav .nav-arrow { width: 32px; height: 32px; padding: 0; justify-content: center; font-size: 16px; }
+  .cal-period { font-size: 16px; font-weight: 700; color: var(--heading); margin-left: 6px; font-family: var(--font-display); }
+
+  .type-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .type-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 100px; padding: 5px 11px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .type-chip .sw { width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+  .type-chip.off { opacity: 0.45; }
+  .type-chip.off .sw { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+
+  /* Month grid */
+  .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dow { padding: 8px 10px; font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-faint); border-bottom: 1px solid var(--border); }
+  .day-cell { min-height: 118px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 6px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; }
+  .day-cell:nth-child(7n) { border-right: none; }
+  .day-cell:hover { background: var(--bg-subtle); }
+  .day-cell.outside { background: color-mix(in srgb, var(--bg-subtle) 55%, transparent); }
+  .day-cell.outside .day-num { color: var(--text-faint); }
+  .day-num { font-size: 12.5px; font-weight: 650; color: var(--text-muted); align-self: flex-start; min-width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 12px; padding: 0 4px; }
+  .day-cell.today .day-num { background: var(--accent); color: var(--on-accent); }
+  .ev-chip { --c: var(--ev-other); display: block; width: 100%; text-align: left; border: none; font-family: inherit; cursor: pointer;
+    background: color-mix(in srgb, var(--c) 15%, var(--card)); border-left: 3px solid var(--c); color: var(--text);
+    border-radius: 4px; padding: 2px 6px; font-size: 11.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev-chip:hover { background: color-mix(in srgb, var(--c) 26%, var(--card)); }
+  .ev-chip .t { color: var(--text-muted); font-variant-numeric: tabular-nums; margin-right: 3px; }
+  .is-new::after { content: 'NEW'; margin-left: 6px; font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; color: #fff; background: var(--red); border-radius: 4px; padding: 1px 4px; vertical-align: 1px; }
+  .ev-card.is-new .time::after { content: ' · New'; color: var(--red); font-weight: 700; }
+  .ev-card.is-new::after, .agenda-row.is-new::after { content: none; }
+  .ev-chip.done { opacity: 0.6; text-decoration: line-through; }
+  .ev-chip.overdue { box-shadow: inset 0 0 0 1px var(--red); }
+  .more-link { font-size: 11.5px; font-weight: 650; color: var(--accent); padding: 0 4px; }
+  .day-dots { display: none; gap: 3px; flex-wrap: wrap; }
+  .day-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+
+  /* Week */
+  .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .week-col { border-right: 1px solid var(--border); min-height: 360px; display: flex; flex-direction: column; min-width: 0; }
+  .week-col:last-child { border-right: none; }
+  .week-head { padding: 10px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .week-head .d { font-size: 11.5px; font-weight: 650; text-transform: uppercase; color: var(--text-faint); letter-spacing: 0.03em; }
+  .week-head .n { font-size: 20px; font-weight: 700; color: var(--heading); }
+  .week-col.today .week-head .n { color: var(--accent); }
+  .week-body { padding: 8px 6px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .ev-card { --c: var(--ev-other); text-align: left; border: none; font-family: inherit; cursor: pointer; width: 100%;
+    background: color-mix(in srgb, var(--c) 14%, var(--card)); border-left: 3px solid var(--c); color: var(--text);
+    border-radius: 6px; padding: 6px 8px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ev-card:hover { background: color-mix(in srgb, var(--c) 24%, var(--card)); }
+  .ev-card .time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .ev-card .ttl { font-weight: 650; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ev-card .who { color: var(--text-faint); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev-card.done { opacity: 0.6; }
+  .ev-card.done .ttl { text-decoration: line-through; }
+  .ev-card.overdue { box-shadow: inset 0 0 0 1px var(--red); }
+
+  /* Agenda */
+  .agenda-day { display: grid; grid-template-columns: 130px 1fr; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+  .agenda-day:last-child { border-bottom: none; }
+  .agenda-date strong { display: block; font-size: 14px; color: var(--heading); }
+  .agenda-date span { font-size: 12px; color: var(--text-faint); }
+  .agenda-date.today strong { color: var(--accent); }
+  .agenda-list { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .agenda-row { --c: var(--ev-other); display: grid; grid-template-columns: 120px 1fr auto; gap: 12px; align-items: center; text-align: left; border: none; background: transparent; font-family: inherit; color: var(--text); cursor: pointer; padding: 7px 10px; border-radius: 7px; border-left: 3px solid var(--c); font-size: 13px; }
+  .agenda-row:hover { background: var(--bg-subtle); }
+  .agenda-row .time { color: var(--text-muted); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .agenda-row .main { min-width: 0; }
+  .agenda-row .main strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .agenda-row .main span { font-size: 12px; color: var(--text-faint); }
+
+  /* Detail modal */
+  .detail-rows { display: grid; grid-template-columns: 100px 1fr; gap: 10px 14px; font-size: 13.5px; }
+  .detail-rows dt { color: var(--text-faint); font-weight: 600; font-size: 12.5px; }
+  .detail-rows dd { margin: 0; }
+  .type-badge { --c: var(--ev-other); background: color-mix(in srgb, var(--c) 16%, var(--card)); color: var(--c); }
+  .modal.wide { max-width: 560px; }
+  input[type=time] { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; font-family: inherit; color: var(--text); background: var(--input-bg); width: 100%; }
+  .time-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+  .day-list { display: flex; flex-direction: column; gap: 6px; }
+  .modal-footer .spacer { flex: 1; }
+
+  @media (max-width: 760px) {
+    .day-cell { min-height: 64px; padding: 4px; }
+    .day-cell .ev-chip, .day-cell .more-link { display: none; }
+    .day-dots { display: flex; }
+    .dow { padding: 6px 4px; text-align: center; font-size: 10.5px; }
+    .week-grid { grid-template-columns: 1fr; }
+    .week-col { border-right: none; border-bottom: 1px solid var(--border); min-height: 0; }
+    .week-head { display: flex; gap: 10px; align-items: baseline; }
+    .week-head .n { font-size: 16px; }
+    .agenda-day { grid-template-columns: 1fr; gap: 8px; }
+    .agenda-row { grid-template-columns: 1fr; gap: 2px; }
+    .time-row { grid-template-columns: 1fr 1fr; }
+    .time-row .field-group:first-child { grid-column: span 2; }
+  }
+</style>
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Team Calendar</h1>
+        <p class="sub" id="scope-sub"></p>
+      </div>
+      <div class="cal-actions">
+        <button class="btn btn-secondary" id="add-event-btn">+ Add Event</button>
+        <button class="btn btn-primary" id="assign-btn" style="display:none;">+ Assign Work</button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="field" id="team-field">
+        <label>Team</label>
+        <select id="f-team"></select>
+      </div>
+      <div class="field">
+        <label>Person</label>
+        <select id="f-member"></select>
+      </div>
+      <div class="field" style="flex:1; min-width:240px;">
+        <label>Show</label>
+        <div class="type-chips" id="type-chips"></div>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="card">
+      <div class="cal-toolbar">
+        <div class="cal-nav">
+          <button class="btn btn-secondary btn-sm nav-arrow" id="prev-btn" aria-label="Previous">‹</button>
+          <button class="btn btn-secondary btn-sm" id="today-btn">Today</button>
+          <button class="btn btn-secondary btn-sm nav-arrow" id="next-btn" aria-label="Next">›</button>
+          <span class="cal-period" id="period-label"></span>
+        </div>
+        <div class="range-tabs" id="view-tabs">
+          <button type="button" data-view="month">Month</button>
+          <button type="button" data-view="week">Week</button>
+          <button type="button" data-view="agenda">Agenda</button>
+        </div>
+      </div>
+      <div id="cal-body"></div>
+    </div>
+  </div>
+
+  <!-- Event detail -->
+  <div class="modal-overlay" id="detail-modal">
+    <div class="modal wide">
+      <div class="modal-header"><h3 id="detail-title"></h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body" id="detail-body"></div>
+      <div class="modal-footer" id="detail-footer"></div>
+    </div>
+  </div>
+
+  <!-- Day list -->
+  <div class="modal-overlay" id="day-modal">
+    <div class="modal wide">
+      <div class="modal-header"><h3 id="day-title"></h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><div class="day-list" id="day-list"></div></div>
+      <div class="modal-footer" id="day-footer"></div>
+    </div>
+  </div>
+
+  <!-- Add / edit / assign form -->
+  <div class="modal-overlay" id="form-modal">
+    <div class="modal wide">
+      <div class="modal-header"><h3 id="form-title"></h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="ev-type">Type</label>
+          <select id="ev-type"></select>
+        </div>
+        <div class="field-group" id="grp-agent">
+          <label for="ev-agent">Assign to</label>
+          <select id="ev-agent"></select>
+        </div>
+        <div class="field-group" id="grp-interviews">
+          <label for="ev-interviews">Interviews scheduled</label>
+          <input type="number" id="ev-interviews" min="1" max="200" step="1" inputmode="numeric">
+          <span class="hint">How many employee interviews are booked for this session. Counts toward the agent's weekly Interviews Remaining.</span>
+        </div>
+        <div class="field-group" id="grp-agent2">
+          <label for="ev-agent2">Second agent <span class="hint">(optional)</span></label>
+          <select id="ev-agent2"></select>
+        </div>
+        <div class="field-group" id="grp-who">
+          <label for="ev-who">Who</label>
+          <select id="ev-who"></select>
+        </div>
+        <div class="field-group" id="grp-location">
+          <label for="ev-location">Location</label>
+          <select id="ev-location"></select>
+        </div>
+        <div class="field-group" id="grp-title">
+          <label for="ev-title">Title</label>
+          <input type="text" id="ev-title" placeholder="e.g. Dentist appointment">
+        </div>
+        <div class="time-row" id="grp-times">
+          <div class="field-group"><label for="ev-date">Date</label><input type="date" id="ev-date"></div>
+          <div class="field-group"><label for="ev-start">Start</label><input type="time" id="ev-start" step="900"></div>
+          <div class="field-group"><label for="ev-end">End</label><input type="time" id="ev-end" step="900"></div>
+        </div>
+        <div class="form-grid" id="grp-dates">
+          <div class="field-group"><label for="ev-date-from">From</label><input type="date" id="ev-date-from"></div>
+          <div class="field-group"><label for="ev-date-to">To</label><input type="date" id="ev-date-to"></div>
+        </div>
+        <div class="field-group">
+          <label for="ev-notes">Notes</label>
+          <textarea id="ev-notes" placeholder="Instructions, contacts, what to bring…"></textarea>
+        </div>
+        <div class="field-error" id="form-error" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="form-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('team-calendar.html');
+    const user = Pulse.getCurrentUser();
+    const D = Pulse.data;
+    const isAdmin = user.role === 'admin';
+    const isLeader = user.role === 'team_leader';
+    const canAssign = isAdmin || isLeader;
+
+    const TYPES = {
+      enrollment: { label: 'Enrollment', work: true },
+      followup:   { label: 'Follow-Up', work: true },
+      sitevisit:  { label: 'Site Visit', work: true },
+      meeting:    { label: 'Team Meeting' },
+      training:   { label: 'Training' },
+      timeoff:    { label: 'Time Off' },
+      other:      { label: 'Other' },
+      holiday:    { label: 'Holiday', readOnly: true },
+    };
+    const WORK_TYPES = ['enrollment', 'followup', 'sitevisit'];
+    const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    // ---------- helpers ----------
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const parse = s => new Date(s + 'T00:00:00');
+    const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    // Weeks run Sunday through Saturday, US calendar (CAL 01).
+    const startOfWeek = d => addDays(d, -d.getDay());
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const todayISO = iso(today);
+    function fmtTime(t) {
+      if (!t) return '';
+      let [h, m] = t.split(':').map(Number);
+      const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+      return h + (m ? ':' + String(m).padStart(2, '0') : '') + ' ' + ap;
+    }
+    const fmtLong = d => d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    const fmtShort = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const userById = id => D.users.find(u => u.id === id);
+    const teamById = id => D.teams.find(t => t.id === id);
+    const locById = id => D.locations.find(l => l.id === id);
+    const fieldUsers = D.users.filter(u => u.role === 'agent' || u.role === 'team_leader');
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    // ---------- storage (shared with the dashboards via Pulse.calendar) ----------
+    const allEvents = () => Pulse.calendar.allEvents();
+    const saveEvent = ev => Pulse.calendar.saveEvent(ev);
+    const deleteEvent = id => Pulse.calendar.deleteEvent(id);
+    const isNewForMe = ev => Pulse.calendar.newAssignments(user.id).some(e => e.id === ev.id);
+
+    // ---------- permissions ----------
+    // Admin: everything. Team leader: their own team plus company-wide events.
+    // Agent: only their own calendar, meaning work and events they're on plus team-wide and company-wide events they attend.
+    function inScope(ev) {
+      if (isAdmin) return true;
+      if (ev.teamId === null || ev.userIds.includes(user.id)) return true;
+      if (ev.teamId !== user.teamId) return false;
+      if (isLeader) return true;
+      return ev.userIds.length === 0 || ev.userIds.includes(user.id);
+    }
+    function canEdit(ev) {
+      if (TYPES[ev.type].readOnly) return false;
+      if (isAdmin) return true;
+      if (isLeader) return ev.teamId === user.teamId && !(ev.assignedBy && userById(ev.assignedBy).role === 'admin');
+      return ev.createdBy === user.id && !ev.assignedBy;
+    }
+    function canComplete(ev) {
+      return !!ev.status && (ev.userIds.includes(user.id) || canEdit(ev) || (isLeader && ev.teamId === user.teamId));
+    }
+    const isOverdue = ev => ev.status === 'Assigned' && (ev.endDate || ev.date) < todayISO;
+
+    // ---------- filters ----------
+    const teamSel = document.getElementById('f-team');
+    const memberSel = document.getElementById('f-member');
+    const activeTypes = new Set(Object.keys(TYPES));
+
+    if (isAdmin) {
+      teamSel.innerHTML = '<option value="">All Teams</option>' + D.teams.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+      document.getElementById('scope-sub').textContent = 'Company-wide schedule. Assign work to agents and track it here.';
+      document.getElementById('assign-btn').style.display = '';
+    } else {
+      const t = teamById(user.teamId);
+      teamSel.innerHTML = `<option value="${t.id}">${esc(t.name)}</option>`;
+      teamSel.disabled = true;
+      document.getElementById('scope-sub').textContent = isLeader
+        ? t.name + ' — your calendar and your team\'s. Use the Person filter to switch between them.'
+        : 'Your assigned work, appointments and team meetings.';
+      if (isLeader) document.getElementById('assign-btn').style.display = '';
+      if (!isLeader) {
+        document.querySelector('.page-header h1').textContent = 'My Calendar';
+        document.title = 'My Calendar — PULSE';
+        // Agents only ever see their own calendar, so the team and person filters don't apply.
+        document.getElementById('team-field').style.display = 'none';
+        document.getElementById('f-member').closest('.field').style.display = 'none';
+      }
+    }
+
+    function refreshMemberOptions() {
+      const prev = memberSel.value;
+      const pool = fieldUsers.filter(u => !teamSel.value || u.teamId === teamSel.value);
+      let html = '<option value="">Everyone</option>';
+      if (!isAdmin) html = `<option value="">${isLeader ? 'Whole team' : 'Everyone'}</option><option value="${user.id}">My calendar</option>`;
+      html += pool.filter(u => u.id !== user.id).sort((a, b) => a.name.localeCompare(b.name))
+        .map(u => `<option value="${u.id}">${esc(u.name)}${u.role === 'team_leader' ? ' (Leader)' : ''}</option>`).join('');
+      memberSel.innerHTML = html;
+      if ([...memberSel.options].some(o => o.value === prev)) memberSel.value = prev;
+    }
+    refreshMemberOptions();
+
+    document.getElementById('type-chips').innerHTML = Object.entries(TYPES).map(([k, t]) =>
+      `<button type="button" class="type-chip" data-type="${k}" style="--c: var(--ev-${k})" aria-pressed="true"><span class="sw"></span>${t.label}</button>`).join('');
+    document.querySelectorAll('.type-chip').forEach(btn => btn.addEventListener('click', () => {
+      const k = btn.dataset.type;
+      activeTypes.has(k) ? activeTypes.delete(k) : activeTypes.add(k);
+      btn.classList.toggle('off', !activeTypes.has(k));
+      btn.setAttribute('aria-pressed', activeTypes.has(k));
+      render();
+    }));
+
+    function visibleEvents() {
+      const teamId = teamSel.value;
+      const member = memberSel.value ? userById(memberSel.value) : null;
+      return allEvents().filter(ev => {
+        if (!inScope(ev) || !activeTypes.has(ev.type)) return false;
+        if (teamId && ev.teamId !== null && ev.teamId !== teamId && !(!isAdmin && ev.userIds.includes(user.id))) return false;
+        if (member) {
+          if (ev.userIds.length) return ev.userIds.includes(member.id);
+          return ev.teamId === null || ev.teamId === member.teamId;
+        }
+        return true;
+      });
+    }
+    const occursOn = (ev, dayISO) => ev.date <= dayISO && dayISO <= (ev.endDate || ev.date);
+    function eventsOn(list, dayISO) {
+      return list.filter(ev => occursOn(ev, dayISO)).sort((a, b) =>
+        (a.allDay === b.allDay ? 0 : a.allDay ? -1 : 1) || (a.start || '').localeCompare(b.start || '') || a.title.localeCompare(b.title));
+    }
+    function whoText(ev) {
+      if (ev.userIds.length) return ev.userIds.map(id => (userById(id) || {}).name).filter(Boolean).join(', ');
+      return ev.teamId ? teamById(ev.teamId).name : 'Everyone (company-wide)';
+    }
+    const timeText = ev => ev.allDay ? 'All day' : fmtTime(ev.start) + (ev.end ? ' – ' + fmtTime(ev.end) : '');
+    let newIds = new Set();
+    const stateClass = ev => (ev.status === 'Completed' ? 'done' : isOverdue(ev) ? 'overdue' : '') + (newIds.has(ev.id) ? ' is-new' : '');
+
+    // ---------- view state ----------
+    let view = 'month';
+    try { const v = localStorage.getItem('pulse_calendar_view'); if (['month', 'week', 'agenda'].includes(v)) view = v; } catch (e) {}
+    let cursor = new Date(today);
+
+    function periodRange() {
+      if (view === 'month') {
+        const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+        const last = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+        return { start: first, end: last, gridStart: startOfWeek(first), gridEnd: addDays(startOfWeek(last), 6) };
+      }
+      if (view === 'week') { const s = startOfWeek(cursor); return { start: s, end: addDays(s, 6) }; }
+      return { start: new Date(cursor), end: addDays(cursor, 27) };
+    }
+
+    function render() {
+      newIds = new Set(isAdmin ? [] : Pulse.calendar.newAssignments(user.id).map(e => e.id));
+      document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+      const r = periodRange();
+      const list = visibleEvents();
+      const label = view === 'month'
+        ? cursor.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+        : (view === 'week' ? 'Week ' + Pulse.weekNumber(r.start) + ' · ' : '') + fmtShort(r.start) + ' – ' + fmtShort(r.end) + ', ' + r.end.getFullYear();
+      document.getElementById('period-label').textContent = label;
+      renderKPIs(list, r);
+      const body = document.getElementById('cal-body');
+      if (view === 'month') body.innerHTML = renderMonth(list, r);
+      else if (view === 'week') body.innerHTML = renderWeek(list, r);
+      else body.innerHTML = renderAgenda(list, r);
+      bindBody();
+    }
+
+    function renderKPIs(list, r) {
+      const s = iso(r.start), e = iso(r.end);
+      const inPeriod = list.filter(ev => ev.date <= e && (ev.endDate || ev.date) >= s);
+      const work = inPeriod.filter(ev => TYPES[ev.type].work);
+      const done = work.filter(ev => ev.status === 'Completed').length;
+      const overdue = list.filter(isOverdue).length;
+      const out = inPeriod.filter(ev => ev.type === 'timeoff').length;
+      // Enrollment sessions count their scheduled interviews; follow-up visits count 1 (same rule as the dashboards).
+      const interviews = inPeriod.reduce((n, ev) => n + Pulse.interviewsForEvent(ev), 0);
+      const interviewsDone = inPeriod.filter(ev => ev.status === 'Completed').reduce((n, ev) => n + Pulse.interviewsForEvent(ev), 0);
+      const cards = [
+        { label: 'Interviews Scheduled', value: interviews, sub: interviews ? interviewsDone + ' completed · enrollment sessions + follow-ups' : 'Enrollment sessions + follow-ups' },
+        { label: 'Assigned Work', value: work.length, sub: 'In this period' },
+        { label: 'Completed', value: done, sub: work.length ? Math.round(done / work.length * 100) + '% of assigned' : 'No work scheduled' },
+        { label: 'Overdue', value: overdue, sub: 'Past date, not marked complete' },
+        { label: 'Time Off', value: out, sub: 'Out-of-office blocks' },
+      ];
+      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value" ${c.label === 'Overdue' && c.value ? 'style="color:var(--red)"' : ''}>${c.value}</div>
+          <div class="kpi-sub">${c.sub}</div>
+        </div>`).join('');
+    }
+
+    function chip(ev) {
+      return `<button type="button" class="ev-chip ${stateClass(ev)}" data-ev="${ev.id}" style="--c: var(--ev-${ev.type})" title="${esc(timeText(ev) + ' · ' + ev.title + ' · ' + whoText(ev))}">${ev.allDay ? '' : `<span class="t">${fmtTime(ev.start).replace(':00', '').replace(' ', '').toLowerCase()}</span>`}${esc(ev.title)}</button>`;
+    }
+
+    function renderMonth(list, r) {
+      let html = '<div class="month-grid">' + DOW.map(d => `<div class="dow">${d}</div>`).join('');
+      for (let d = new Date(r.gridStart); d <= r.gridEnd; d = addDays(d, 1)) {
+        const k = iso(d);
+        const evs = eventsOn(list, k);
+        const outside = d.getMonth() !== cursor.getMonth();
+        html += `<div class="day-cell ${outside ? 'outside' : ''} ${k === todayISO ? 'today' : ''}" data-day="${k}">
+          <span class="day-num">${d.getDate()}</span>
+          ${evs.slice(0, 3).map(chip).join('')}
+          ${evs.length > 3 ? `<span class="more-link">+${evs.length - 3} more</span>` : ''}
+          ${evs.length ? `<div class="day-dots">${evs.slice(0, 6).map(ev => `<span style="--c: var(--ev-${ev.type})"></span>`).join('')}</div>` : ''}
+        </div>`;
+      }
+      return html + '</div>';
+    }
+
+    function card(ev) {
+      return `<button type="button" class="ev-card ${stateClass(ev)}" data-ev="${ev.id}" style="--c: var(--ev-${ev.type})">
+        <span class="time">${timeText(ev)}${ev.status === 'Completed' ? ' · Done' : isOverdue(ev) ? ' · Overdue' : ''}</span>
+        <span class="ttl">${esc(ev.title)}</span>
+        <span class="who">${esc(whoText(ev))}</span>
+      </button>`;
+    }
+
+    function renderWeek(list, r) {
+      let html = '<div class="week-grid">';
+      for (let i = 0; i < 7; i++) {
+        const d = addDays(r.start, i), k = iso(d);
+        const evs = eventsOn(list, k);
+        html += `<div class="week-col ${k === todayISO ? 'today' : ''}">
+          <div class="week-head" data-day="${k}"><div class="d">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div></div>
+          <div class="week-body">${evs.map(card).join('') || '<span class="faint" style="font-size:12px; padding:4px;">—</span>'}</div>
+        </div>`;
+      }
+      return html + '</div>';
+    }
+
+    function agendaRow(ev) {
+      const status = ev.status === 'Completed' ? '<span class="badge badge-green">Completed</span>'
+        : isOverdue(ev) ? '<span class="badge badge-red">Overdue</span>'
+        : ev.status ? '<span class="badge badge-blue">Assigned</span>'
+        : `<span class="badge type-badge" style="--c: var(--ev-${ev.type})">${TYPES[ev.type].label}</span>`;
+      const newBadge = newIds.has(ev.id) ? '<span class="badge badge-red">New</span> ' : '';
+      const loc = ev.locationId && locById(ev.locationId);
+      return `<button type="button" class="agenda-row" data-ev="${ev.id}" style="--c: var(--ev-${ev.type})">
+        <span class="time">${timeText(ev)}</span>
+        <span class="main"><strong>${esc(ev.title)}</strong><span>${esc(whoText(ev))}${loc && !ev.title.includes(loc.name) ? ' · ' + esc(loc.name) : ''}</span></span>
+        <span>${newBadge}${status}</span>
+      </button>`;
+    }
+
+    function renderAgenda(list, r) {
+      let html = '', any = false;
+      for (let d = new Date(r.start); d <= r.end; d = addDays(d, 1)) {
+        const k = iso(d);
+        const evs = eventsOn(list, k);
+        if (!evs.length) continue;
+        any = true;
+        html += `<div class="agenda-day">
+          <div class="agenda-date ${k === todayISO ? 'today' : ''}"><strong>${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</strong><span>${k === todayISO ? 'Today' : evs.length + ' item' + (evs.length > 1 ? 's' : '')}</span></div>
+          <div class="agenda-list">${evs.map(agendaRow).join('')}</div>
+        </div>`;
+      }
+      return any ? html : '<div class="empty-state">Nothing scheduled in these four weeks for the selected filters.</div>';
+    }
+
+    function bindBody() {
+      document.querySelectorAll('#cal-body [data-ev]').forEach(el => el.addEventListener('click', e => {
+        e.stopPropagation(); openDetail(el.dataset.ev);
+      }));
+      document.querySelectorAll('#cal-body [data-day]').forEach(el => el.addEventListener('click', () => openDay(el.dataset.day)));
+    }
+
+    // ---------- modals ----------
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    document.querySelectorAll('.modal-overlay').forEach(ov => {
+      ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+      ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => ov.classList.remove('open')));
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.open').forEach(o => o.classList.remove('open')); });
+
+    function openDay(dayISO) {
+      const d = parse(dayISO);
+      const evs = eventsOn(visibleEvents(), dayISO);
+      document.getElementById('day-title').textContent = fmtLong(d);
+      document.getElementById('day-list').innerHTML = evs.length ? evs.map(card).join('') : '<div class="empty-state">Nothing scheduled.</div>';
+      document.querySelectorAll('#day-list [data-ev]').forEach(el => el.addEventListener('click', () => { closeModal('day-modal'); openDetail(el.dataset.ev); }));
+      document.getElementById('day-footer').innerHTML = `
+        <button class="btn btn-secondary" id="day-add">+ Add Event</button>
+        ${canAssign ? '<button class="btn btn-primary" id="day-assign">+ Assign Work</button>' : ''}`;
+      document.getElementById('day-add').onclick = () => { closeModal('day-modal'); openForm({ mode: 'event', date: dayISO }); };
+      if (canAssign) document.getElementById('day-assign').onclick = () => { closeModal('day-modal'); openForm({ mode: 'assign', date: dayISO }); };
+      openModal('day-modal');
+    }
+
+    function openDetail(id) {
+      const ev = allEvents().find(e => e.id === id);
+      if (!ev) return;
+      const loc = ev.locationId && locById(ev.locationId);
+      const acc = loc && D.accounts.find(a => a.id === loc.accountId);
+      const dateText = ev.endDate && ev.endDate !== ev.date
+        ? fmtShort(parse(ev.date)) + ' – ' + fmtShort(parse(ev.endDate)) + ', ' + parse(ev.endDate).getFullYear()
+        : fmtLong(parse(ev.date));
+      const wasNew = isNewForMe(ev);
+      if (wasNew) { Pulse.calendar.acknowledge(user.id, [ev.id]); setTimeout(render, 0); }
+      const statusBadge = (wasNew ? '<span class="badge badge-red">New</span>' : '') + (!ev.status ? '' : ev.status === 'Completed' ? '<span class="badge badge-green">Completed</span>'
+        : isOverdue(ev) ? '<span class="badge badge-red">Overdue</span>' : '<span class="badge badge-blue">Assigned</span>');
+      document.getElementById('detail-title').textContent = ev.title;
+      document.getElementById('detail-body').innerHTML = `
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <span class="badge type-badge" style="--c: var(--ev-${ev.type})">${TYPES[ev.type].label}</span>${statusBadge}
+        </div>
+        <dl class="detail-rows">
+          <dt>When</dt><dd>${dateText}<br><span class="muted">${timeText(ev)}</span></dd>
+          <dt>${ev.status ? 'Assigned to' : 'Who'}</dt><dd>${esc(whoText(ev))}</dd>
+          ${ev.teamId ? `<dt>Team</dt><dd>${esc(teamById(ev.teamId).name)}</dd>` : ''}
+          ${loc ? `<dt>Location</dt><dd>${esc(loc.name)}${acc && acc.name !== loc.name ? `<br><span class="muted">${esc(acc.name)}</span>` : ''}${loc.address ? `<br><span class="muted">${esc(loc.address)}</span><br><a class="btn btn-ghost btn-sm" style="padding-left:0;" href="${Pulse.mapsUrl(loc.address)}" target="_blank" rel="noopener">Get directions ↗</a>` : ''}</dd>` : ''}
+          ${ev.type === 'enrollment' ? `<dt>Interviews</dt><dd>${ev.interviews ? ev.interviews + ' scheduled' : '<span class="muted">Not set</span>'}</dd>` : ev.type === 'followup' ? '<dt>Interviews</dt><dd>1 (follow-up)</dd>' : ''}
+          ${ev.assignedBy ? `<dt>Assigned by</dt><dd>${esc((userById(ev.assignedBy) || {}).name || '—')}</dd>` : ''}
+          ${ev.notes ? `<dt>Notes</dt><dd style="white-space:pre-wrap;">${esc(ev.notes)}</dd>` : ''}
+        </dl>`;
+      const footer = document.getElementById('detail-footer');
+      footer.innerHTML = `
+        ${canEdit(ev) ? '<button class="btn btn-ghost" id="d-delete" style="color:var(--red)">Delete</button>' : ''}
+        <span class="spacer"></span>
+        ${canEdit(ev) ? '<button class="btn btn-secondary" id="d-edit">Edit</button>' : ''}
+        ${canComplete(ev) ? `<button class="btn ${ev.status === 'Completed' ? 'btn-secondary' : 'btn-primary'}" id="d-complete">${ev.status === 'Completed' ? 'Reopen' : 'Mark Complete'}</button>` : ''}
+        ${!canEdit(ev) && !canComplete(ev) ? '<button class="btn btn-secondary" data-close>Close</button>' : ''}`;
+      footer.querySelectorAll('[data-close]').forEach(b => b.onclick = () => closeModal('detail-modal'));
+      const del = document.getElementById('d-delete');
+      if (del) del.onclick = () => {
+        if (del.dataset.armed) { deleteEvent(ev.id); closeModal('detail-modal'); render(); showToast('Event deleted'); return; }
+        del.dataset.armed = '1'; del.textContent = 'Click again to delete';
+      };
+      const edit = document.getElementById('d-edit');
+      if (edit) edit.onclick = () => { closeModal('detail-modal'); openForm({ mode: canAssign && TYPES[ev.type].work && ev.status ? 'assign' : 'event', ev }); };
+      const comp = document.getElementById('d-complete');
+      if (comp) comp.onclick = () => {
+        const updated = Object.assign({}, ev, { status: ev.status === 'Completed' ? 'Assigned' : 'Completed' });
+        saveEvent(updated); closeModal('detail-modal'); render();
+        showToast(updated.status === 'Completed' ? 'Marked complete' : 'Reopened');
+      };
+      openModal('detail-modal');
+    }
+
+    // ---------- add / edit / assign form ----------
+    const f = id => document.getElementById(id);
+    let formState = null;
+
+    function eventTypesFor(mode) {
+      if (mode === 'assign') return WORK_TYPES;
+      if (isAdmin) return ['training', 'meeting', 'timeoff', 'other'];
+      if (isLeader) return ['meeting', 'timeoff', 'other'];
+      return ['followup', 'sitevisit', 'timeoff', 'other'];
+    }
+    function assignableAgents() {
+      return fieldUsers.filter(u => isAdmin || u.teamId === user.teamId);
+    }
+    function agentOptions(selected, allowNone) {
+      const pool = assignableAgents();
+      const teamsUsed = D.teams.filter(t => pool.some(u => u.teamId === t.id));
+      const opt = u => `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${esc(u.name)}${u.role === 'team_leader' ? ' (Leader)' : ''}</option>`;
+      return (allowNone ? '<option value="">— None —</option>' : '<option value="">Select an agent…</option>') +
+        (teamsUsed.length > 1
+          ? teamsUsed.map(t => `<optgroup label="${esc(t.name)} · ${t.region}">${pool.filter(u => u.teamId === t.id).map(opt).join('')}</optgroup>`).join('')
+          : pool.map(opt).join(''));
+    }
+    function refreshLocationSelect(selected) {
+      let agent;
+      if (formState.mode === 'assign') agent = userById(f('ev-agent').value);
+      else { const w = f('ev-who').value || ''; agent = w.startsWith('user:') ? userById(w.slice(5)) : user; }
+      const sel = f('ev-location');
+      const sorted = arr => arr.slice().sort((a, b) => a.name.localeCompare(b.name));
+      if (!agent || agent.role === 'admin') {
+        sel.innerHTML = '<option value="">Choose an agent first</option>';
+        sel.disabled = true; return;
+      }
+      sel.disabled = false;
+      const mine = sorted(D.locations.filter(l => Pulse.isAssignedTo(l, agent.id)));
+      const region = sorted(D.locations.filter(l => l.region === agent.region && !mine.includes(l)));
+      const opt = l => `<option value="${l.id}" ${l.id === selected ? 'selected' : ''}>${esc(l.name)}</option>`;
+      sel.innerHTML = '<option value="">Select a location…</option>' +
+        (mine.length ? `<optgroup label="Assigned to ${esc(agent.name)}">${mine.map(opt).join('')}</optgroup>` : '') +
+        (region.length ? `<optgroup label="Other ${agent.region} locations">${region.map(opt).join('')}</optgroup>` : '');
+    }
+    function whoOptions(type, selected) {
+      if (type === 'training' || (type === 'meeting' && isAdmin)) {
+        const opts = (type === 'training' ? '<option value="company">Everyone (company-wide)</option>' : '') +
+          D.teams.map(t => `<option value="team:${t.id}">${esc(t.name)}</option>`).join('');
+        return opts;
+      }
+      if (type === 'meeting') return `<option value="team:${user.teamId}">Entire ${esc(teamById(user.teamId).name)}</option>`;
+      // Person-level events
+      if (!isAdmin && !isLeader) return `<option value="user:${user.id}">Me (${esc(user.name)})</option>`;
+      return assignableAgents().map(u => `<option value="user:${u.id}">${esc(u.name)}</option>`).join('');
+    }
+
+    function syncFormFields() {
+      const mode = formState.mode, type = f('ev-type').value;
+      const personLoc = mode === 'event' && (type === 'followup' || type === 'sitevisit');
+      f('grp-agent').style.display = mode === 'assign' ? '' : 'none';
+      f('grp-agent2').style.display = mode === 'assign' && type === 'enrollment' ? '' : 'none';
+      f('grp-interviews').style.display = type === 'enrollment' ? '' : 'none';
+      f('grp-who').style.display = mode === 'event' && !(personLoc && !isAdmin && !isLeader) ? '' : 'none';
+      f('grp-location').style.display = mode === 'assign' || personLoc ? '' : 'none';
+      f('grp-title').style.display = mode === 'assign' || personLoc ? 'none' : '';
+      f('grp-times').style.display = type === 'timeoff' ? 'none' : '';
+      f('grp-dates').style.display = type === 'timeoff' ? '' : 'none';
+      f('ev-location').previousElementSibling.innerHTML = 'Location' + (type === 'followup' ? ' <span class="hint">(optional)</span>' : '');
+      if (mode === 'event') {
+        const prev = f('ev-who').value;
+        f('ev-who').innerHTML = whoOptions(type, prev);
+        if ([...f('ev-who').options].some(o => o.value === prev)) f('ev-who').value = prev;
+        f('ev-title').placeholder = { training: 'e.g. Carrier product training', meeting: 'e.g. Team huddle', timeoff: 'e.g. Vacation', other: 'e.g. Dentist appointment' }[type] || '';
+      }
+      if (mode === 'assign') {
+        const a2 = f('ev-agent2').value;
+        f('ev-agent2').innerHTML = agentOptions(a2, true);
+        const a1 = f('ev-agent').value;
+        [...f('ev-agent2').options].forEach(o => { if (o.value && o.value === a1) o.disabled = true; });
+      }
+    }
+
+    function openForm({ mode, date, ev }) {
+      formState = { mode, ev: ev || null };
+      const types = eventTypesFor(mode);
+      f('form-title').textContent = ev ? (mode === 'assign' ? 'Edit Assigned Work' : 'Edit Event') : (mode === 'assign' ? 'Assign Work' : 'Add Event');
+      f('form-save').textContent = ev ? 'Save Changes' : (mode === 'assign' ? 'Assign' : 'Add Event');
+      f('ev-type').innerHTML = types.concat(ev && !types.includes(ev.type) ? [ev.type] : []).map(k => `<option value="${k}">${TYPES[k].label}</option>`).join('');
+      f('ev-type').value = ev ? ev.type : types[0];
+      f('form-error').style.display = 'none';
+      const d = date || (ev && ev.date) || (cursor >= today ? iso(cursor) : todayISO);
+      f('ev-date').value = d; f('ev-date-from').value = ev ? ev.date : d; f('ev-date-to').value = ev ? (ev.endDate || ev.date) : d;
+      f('ev-start').value = ev && ev.start ? ev.start : '09:00';
+      f('ev-end').value = ev && ev.end ? ev.end : (mode === 'assign' ? '11:00' : '10:00');
+      f('ev-notes').value = ev ? ev.notes || '' : '';
+      f('ev-interviews').value = ev && ev.interviews ? ev.interviews : '';
+      f('ev-title').value = ev ? ev.title : '';
+      if (mode === 'assign') {
+        const agentIds = ev ? ev.userIds : [];
+        const presetMember = !ev && memberSel.value && assignableAgents().some(u => u.id === memberSel.value) ? memberSel.value : '';
+        f('ev-agent').innerHTML = agentOptions(agentIds[0] || presetMember);
+        f('ev-agent2').innerHTML = agentOptions(agentIds[1] || '', true);
+      } else {
+        f('ev-who').innerHTML = whoOptions(f('ev-type').value);
+        if (ev) {
+          const v = ev.userIds.length ? 'user:' + ev.userIds[0] : ev.teamId ? 'team:' + ev.teamId : 'company';
+          if ([...f('ev-who').options].some(o => o.value === v)) f('ev-who').value = v;
+        }
+      }
+      syncFormFields();
+      if (mode === 'assign' || f('grp-location').style.display !== 'none') refreshLocationSelect(ev ? ev.locationId : '');
+      openModal('form-modal');
+      (mode === 'assign' ? f('ev-agent') : f('ev-type')).focus();
+    }
+
+    f('ev-type').addEventListener('change', () => {
+      syncFormFields();
+      if (f('grp-location').style.display !== 'none') refreshLocationSelect(f('ev-location').value);
+    });
+    f('ev-agent').addEventListener('change', () => { refreshLocationSelect(f('ev-location').value); syncFormFields(); });
+    f('ev-who').addEventListener('change', () => {
+      if (formState.mode === 'event' && f('grp-location').style.display !== 'none') refreshLocationSelect(f('ev-location').value);
+    });
+
+    function formError(msg) { f('form-error').textContent = msg; f('form-error').style.display = ''; }
+
+    f('form-save').addEventListener('click', () => {
+      const mode = formState.mode, type = f('ev-type').value, prev = formState.ev;
+      const ev = Object.assign({}, prev || { id: 'evu_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), createdBy: user.id });
+      ev.type = type; ev.notes = f('ev-notes').value.trim();
+      delete ev.endDate;
+      if (type === 'timeoff') {
+        const a = f('ev-date-from').value, b = f('ev-date-to').value;
+        if (!a || !b) return formError('Choose the first and last day off.');
+        if (b < a) return formError('The last day must be on or after the first day.');
+        Object.assign(ev, { date: a, allDay: true, start: null, end: null });
+        if (b !== a) ev.endDate = b;
+      } else {
+        const date = f('ev-date').value, s = f('ev-start').value, e = f('ev-end').value;
+        if (!date) return formError('Choose a date.');
+        if (!s || !e) return formError('Choose a start and end time.');
+        if (e <= s) return formError('The end time must be after the start time.');
+        Object.assign(ev, { date, allDay: false, start: s, end: e });
+      }
+
+      if (mode === 'assign') {
+        const a1 = userById(f('ev-agent').value);
+        if (!a1) return formError('Choose the agent to assign this work to.');
+        const loc = locById(f('ev-location').value);
+        if (!loc && type !== 'followup') return formError('Choose the location where the work happens.');
+        const a2 = type === 'enrollment' ? f('ev-agent2').value : '';
+        if (type === 'enrollment') {
+          const n = Number(f('ev-interviews').value);
+          if (!Number.isInteger(n) || n < 1) return formError('Enter how many interviews are scheduled for this session (1 or more).');
+          ev.interviews = n;
+        } else delete ev.interviews;
+        ev.userIds = [a1.id].concat(a2 && a2 !== a1.id ? [a2] : []);
+        ev.teamId = a1.teamId;
+        ev.locationId = loc ? loc.id : null;
+        ev.title = TYPES[type].label === 'Enrollment' ? 'Enrollment session — ' + (loc ? loc.name : '') : (type === 'followup' ? 'Follow-up visit' : 'Site visit') + (loc ? ' — ' + loc.name : '');
+        ev.assignedBy = prev && prev.assignedBy ? prev.assignedBy : user.id;
+        // A new assignment, or a change of agent, alerts the agent again.
+        if (!prev || !prev.assignedAt || prev.userIds.join() !== ev.userIds.join()) ev.assignedAt = new Date().toISOString();
+        ev.status = prev && prev.status ? prev.status : 'Assigned';
+      } else {
+        const personLoc = type === 'followup' || type === 'sitevisit';
+        const who = f('grp-who').style.display === 'none' ? 'user:' + user.id : f('ev-who').value;
+        if (who === 'company') { ev.teamId = null; ev.userIds = []; }
+        else if (who.startsWith('team:')) { ev.teamId = who.slice(5); ev.userIds = []; }
+        else { const u = userById(who.slice(5)); ev.teamId = u.teamId; ev.userIds = [u.id]; }
+        if (personLoc) {
+          const loc = locById(f('ev-location').value);
+          if (!loc && type === 'sitevisit') return formError('Choose the location you are visiting.');
+          ev.locationId = loc ? loc.id : null;
+          ev.title = (type === 'followup' ? 'Follow-up visit' : 'Site visit') + (loc ? ' — ' + loc.name : '');
+          ev.status = prev && prev.status ? prev.status : 'Assigned';
+        } else {
+          let title = f('ev-title').value.trim();
+          if (!title && type === 'timeoff') title = 'Out of office — ' + userById(ev.userIds[0]).name;
+          if (!title) return formError('Give the event a title.');
+          ev.title = title; ev.locationId = null;
+          delete ev.status;
+        }
+      }
+      if (prev && prev.type === 'followup' && type === 'followup' && prev.title.startsWith('Follow-up:')) ev.title = prev.title;
+      saveEvent(ev);
+      closeModal('form-modal');
+      cursor = parse(ev.date);
+      render();
+      const who = ev.userIds.length ? userById(ev.userIds[0]).name : '';
+      showToast(prev ? 'Changes saved' : mode === 'assign' ? 'Work assigned to ' + who : 'Event added');
+    });
+
+    // ---------- wiring ----------
+    document.getElementById('add-event-btn').addEventListener('click', () => openForm({ mode: 'event' }));
+    document.getElementById('assign-btn').addEventListener('click', () => openForm({ mode: 'assign' }));
+    teamSel.addEventListener('change', () => { refreshMemberOptions(); render(); });
+    memberSel.addEventListener('change', render);
+    document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', () => {
+      view = b.dataset.view;
+      try { localStorage.setItem('pulse_calendar_view', view); } catch (e) {}
+      render();
+    }));
+    document.getElementById('today-btn').addEventListener('click', () => { cursor = new Date(today); render(); });
+    function step(dir) {
+      if (view === 'month') cursor = new Date(cursor.getFullYear(), cursor.getMonth() + dir, 1);
+      else cursor = addDays(cursor, dir * (view === 'week' ? 7 : 28));
+      render();
+    }
+    document.getElementById('prev-btn').addEventListener('click', () => step(-1));
+    document.getElementById('next-btn').addEventListener('click', () => step(1));
+
+    // Deep link from the dashboard: team-calendar.html?ev=<id> opens that item.
+    const linked = new URLSearchParams(location.search).get('ev');
+    const linkedEv = linked && allEvents().find(e => e.id === linked && inScope(e));
+    if (linkedEv) cursor = parse(linkedEv.date);
+    render();
+    if (linkedEv) openDetail(linkedEv.id);
+    // From the dashboards: team-calendar.html?assign=1 (or ?assign=<agent id>) opens Assign Work.
+    const assignFor = new URLSearchParams(location.search).get('assign');
+    if (assignFor && canAssign) {
+      openForm({ mode: 'assign' });
+      const sel = document.getElementById('ev-agent');
+      if ([...sel.options].some(o => o.value === assignFor)) { sel.value = assignFor; sel.dispatchEvent(new Event('change')); }
+    }
+    // CAL 03: refresh holidays from the live source when online, then redraw.
+    Pulse.loadLiveHolidays().then(changed => { if (changed) render(); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teams — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Teams</h1>
+        <p class="sub">Create teams, set their region and choose who leads them. Add or move people between teams on the Agents page. Manage the region list on the Regions page.</p>
+      </div>
+      <button class="btn btn-primary" id="add-team-btn">+ Add Team</button>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:220px;">
+        <input type="text" id="search" placeholder="Search teams or leaders…">
+      </div>
+      <div class="field">
+        <label>Region</label>
+        <select id="f-region"><option value="">All Regions</option></select>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Team</th><th>Region</th><th>Team Leader</th><th>Members</th><th>Assigned Locations</th><th>Total AP (30 days)</th><th></th>
+          </tr></thead>
+          <tbody id="team-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Team -->
+  <div class="modal-overlay" id="team-modal">
+    <div class="modal">
+      <div class="modal-header"><h3 id="t-title">Add Team</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="t-name">Team Name</label>
+          <input type="text" id="t-name" placeholder="e.g. Bayview Team">
+        </div>
+        <div class="field-group">
+          <label for="t-region">Region</label>
+          <select id="t-region"></select>
+          <span class="hint" id="t-region-hint"></span>
+        </div>
+        <div class="field-group" id="t-leader-group">
+          <label for="t-leader">Team Leader</label>
+          <select id="t-leader"></select>
+          <span class="hint" id="t-leader-hint"></span>
+        </div>
+        <span class="hint" id="t-new-hint">After creating the team, add people to it from the Users page and come back to choose a leader.</span>
+        <p class="field-error" id="t-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="t-save">Add Team</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header"><h3 id="confirm-title">Confirm</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok">Delete Team</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-teams.html');
+    const D = Pulse.data;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const regionSel = document.getElementById('f-region');
+    regionSel.innerHTML += Pulse.regionOptions();
+    document.getElementById('t-region').innerHTML = Pulse.regionOptions();
+    let query = '';
+
+    const members = t => D.users.filter(u => u.teamId === t.id && u.status === 'active' && u.role !== 'admin');
+    const leaders = t => members(t).filter(u => u.role === 'team_leader');
+
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function renderSummary() {
+      const sizes = D.teams.map(t => members(t).length);
+      const cards = [
+        { label: 'Teams', value: D.teams.length },
+        { label: 'Regions Covered', value: new Set(D.teams.map(t => t.region)).size + ' / ' + D.REGIONS.length },
+        { label: 'Teams Without a Leader', value: D.teams.filter(t => !leaders(t).length).length },
+        { label: 'Avg. Team Size', value: sizes.length ? (sizes.reduce((a, b) => a + b, 0) / sizes.length).toFixed(1) : '0' },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      const rows = D.teams.filter(t => {
+        if (regionSel.value && t.region !== regionSel.value) return false;
+        if (query && !(t.name.toLowerCase().includes(query) || leaders(t).some(u => u.name.toLowerCase().includes(query)))) return false;
+        return true;
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      document.getElementById('team-rows').innerHTML = rows.length ? rows.map(t => {
+        const m = members(t), l = leaders(t);
+        const locs = D.locations.filter(loc => m.some(u => Pulse.isAssignedTo(loc, u.id))).length;
+        const ap = Pulse.computeKPIs(Pulse.filterEntries({ range: 'month', teamId: t.id })).totalAP;
+        return `
+        <tr>
+          <td><strong>${esc(t.name)}</strong></td>
+          <td class="muted">${t.region}</td>
+          <td>${l.length ? l.map(u => esc(u.name)).join('<br>') : '<span class="badge badge-amber">No leader</span>'}</td>
+          <td class="mono">${m.length}</td>
+          <td class="mono">${locs}</td>
+          <td class="mono">${Pulse.fmtCurrency(ap)}</td>
+          <td style="white-space:nowrap;">
+            <a class="btn btn-ghost btn-sm" href="admin-users.html?team=${t.id}">View members</a>
+            <button class="btn btn-secondary btn-sm edit-team" data-id="${t.id}" style="margin-left:4px;">Edit</button>
+            <button class="btn btn-secondary btn-sm delete-team" data-id="${t.id}" style="margin-left:4px;">Delete</button>
+          </td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="7" class="empty-state">No teams match your filters.</td></tr>';
+
+      document.querySelectorAll('.edit-team').forEach(b => b.addEventListener('click', () => openTeamModal(D.teams.find(t => t.id === b.dataset.id))));
+      document.querySelectorAll('.delete-team').forEach(b => b.addEventListener('click', () => deleteTeam(D.teams.find(t => t.id === b.dataset.id))));
+      renderSummary();
+    }
+
+    // ---- Add / Edit ----
+    const modal = document.getElementById('team-modal');
+    const leaderSel = document.getElementById('t-leader');
+    const regionField = document.getElementById('t-region');
+    let editing = null;
+
+    function syncHints() {
+      if (!editing) return;
+      const m = members(editing);
+      const moved = regionField.value !== editing.region;
+      document.getElementById('t-region-hint').textContent = moved && m.length
+        ? `The team's ${m.length} member${m.length === 1 ? '' : 's'} will move to the ${regionField.value} region. Their current location assignments stay as they are.` : '';
+      const current = leaders(editing);
+      const pick = leaderSel.value;
+      let hint = '';
+      if (pick && !current.some(u => u.id === pick)) {
+        const name = D.users.find(u => u.id === pick).name;
+        hint = `${name} becomes a Team Leader` + (current.length ? `; ${current.map(u => u.name).join(' and ')} will go back to being ${current.length === 1 ? 'an agent' : 'agents'}.` : '.');
+      } else if (!pick && current.length) {
+        hint = `${current.map(u => u.name).join(' and ')} will go back to being ${current.length === 1 ? 'an agent' : 'agents'}.`;
+      }
+      document.getElementById('t-leader-hint').textContent = hint;
+    }
+    regionField.addEventListener('change', syncHints);
+    leaderSel.addEventListener('change', syncHints);
+
+    function openTeamModal(t) {
+      editing = t || null;
+      document.getElementById('t-title').textContent = t ? 'Edit Team' : 'Add Team';
+      document.getElementById('t-save').textContent = t ? 'Save Changes' : 'Add Team';
+      document.getElementById('t-name').value = t ? t.name : '';
+      regionField.value = t ? t.region : (regionSel.value || D.REGIONS[0]);
+      document.getElementById('t-leader-group').style.display = t ? '' : 'none';
+      document.getElementById('t-new-hint').style.display = t ? 'none' : '';
+      document.getElementById('t-error').style.display = 'none';
+      document.getElementById('t-region-hint').textContent = '';
+      document.getElementById('t-leader-hint').textContent = '';
+      if (t) {
+        const m = members(t).sort((a, b) => a.name.localeCompare(b.name));
+        const current = leaders(t)[0];
+        leaderSel.innerHTML = '<option value="">— No team leader —</option>' +
+          m.map(u => `<option value="${u.id}" ${current && current.id === u.id ? 'selected' : ''}>${esc(u.name)}${u.role === 'team_leader' ? ' (current leader)' : ''}</option>`).join('');
+        leaderSel.disabled = !m.length;
+        if (!m.length) document.getElementById('t-leader-hint').textContent = 'This team has no members yet. Add people from the Users page.';
+      }
+      modal.classList.add('open');
+      document.getElementById('t-name').focus();
+    }
+    document.getElementById('add-team-btn').addEventListener('click', () => openTeamModal(null));
+
+    document.getElementById('t-save').addEventListener('click', () => {
+      const name = document.getElementById('t-name').value.trim();
+      const region = regionField.value;
+      const err = document.getElementById('t-error');
+      const fail = msg => { err.textContent = msg; err.style.display = ''; };
+      if (!name) return fail('Enter a team name.');
+      if (!region) return fail('Add a region on Management → Regions first.');
+      if (D.teams.some(t => t.name.toLowerCase() === name.toLowerCase() && t !== editing)) return fail('A team with this name already exists.');
+      if (!editing) {
+        D.teams.push({ id: Pulse.uid('t'), name, region });
+        Pulse.saveOrg(); modal.classList.remove('open'); render();
+        showToast(`${name} created in ${region}`);
+        return;
+      }
+      const t = editing;
+      const m = members(t);
+      t.name = name;
+      if (t.region !== region) { t.region = region; D.users.filter(u => u.teamId === t.id).forEach(u => { u.region = region; }); }
+      const pick = leaderSel.value;
+      if (m.length) {
+        leaders(t).forEach(u => { if (u.id !== pick) u.role = 'agent'; });
+        if (pick) D.users.find(u => u.id === pick).role = 'team_leader';
+      }
+      Pulse.saveOrg(); modal.classList.remove('open'); render();
+      showToast(`${name} updated`);
+    });
+
+    // ---- Delete ----
+    const confirmModal = document.getElementById('confirm-modal');
+    let pendingDelete = null;
+    function deleteTeam(t) {
+      const n = D.users.filter(u => u.teamId === t.id && u.role !== 'admin').length;
+      if (n) { showToast(`Move ${t.name}'s ${n} member${n === 1 ? '' : 's'} to other teams before deleting it.`); return; }
+      pendingDelete = t;
+      document.getElementById('confirm-title').textContent = `Delete ${t.name}?`;
+      document.getElementById('confirm-body').textContent = 'The team has no members. It will be removed from filters and dashboards.';
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (!pendingDelete) return;
+      D.teams.splice(D.teams.indexOf(pendingDelete), 1);
+      Pulse.saveOrg();
+      confirmModal.classList.remove('open');
+      showToast(`${pendingDelete.name} deleted`);
+      pendingDelete = null; render();
+    });
+
+    document.querySelectorAll('.modal-overlay').forEach(ov => {
+      ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+      ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => ov.classList.remove('open')));
+    });
+    document.getElementById('search').addEventListener('input', e => { query = e.target.value.toLowerCase(); render(); });
+    regionSel.addEventListener('change', render);
+
+    render();
+  </script>
+</body>
+</html>

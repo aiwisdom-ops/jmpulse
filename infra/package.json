@@ -1,0 +1,24 @@
+{
+  "name": "pulse-infra",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "AWS CDK app for PULSE: one EC2 server behind CloudFront, RDS PostgreSQL",
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "typecheck": "tsc --noEmit",
+    "synth": "npm run bundle && cdk synth",
+    "diff": "npm run bundle && cdk diff",
+    "deploy": "npm run bundle && cdk deploy --all"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.2",
+    "aws-cdk": "2.1148.1",
+    "tsx": "4.23.15",
+    "typescript": "5.6.3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.277.0",
+    "constructs": "10.8.1"
+  }
+}

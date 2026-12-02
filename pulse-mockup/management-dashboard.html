@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Management Dashboard — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  :root { --reg-1: #2B5A9E; --reg-2: #2A9D6F; --reg-3: #C17D2E; --reg-4: #8A5CC2; }
+  :root[data-theme="dark"] { --reg-1: #C9A24A; --reg-2: #3FB98A; --reg-3: #5B9BE6; --reg-4: #C27BD9; }
+  .chart-type-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .chart-type-toggle button { border: 0; background: var(--card); color: var(--text-muted); font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; cursor: pointer; }
+  .chart-type-toggle button + button { border-left: 1px solid var(--border); }
+  .chart-type-toggle button.active { background: var(--navy); color: var(--on-accent, #fff); }
+  .pie-wrap { display: flex; align-items: center; gap: 24px; min-height: 170px; flex-wrap: wrap; justify-content: center; }
+  .pie-wrap svg { width: 160px; height: 160px; flex-shrink: 0; }
+  .pie-wrap svg path { stroke: var(--card); stroke-width: 2; }
+  .pie-legend { display: flex; flex-direction: column; gap: 10px; min-width: 180px; flex: 1; }
+  .pie-legend-row { display: grid; grid-template-columns: 12px 1fr auto auto; align-items: center; gap: 10px; font-size: 13px; }
+  .pie-swatch { width: 12px; height: 12px; border-radius: 3px; }
+  .pie-legend-row .pct { color: var(--text-faint); font-size: 12px; min-width: 38px; text-align: right; }
+  .hbar-chart { display: flex; flex-direction: column; gap: 14px; min-height: 170px; justify-content: center; }
+  .hbar-row { display: grid; grid-template-columns: 84px 1fr auto; align-items: center; gap: 12px; font-size: 13px; }
+  .hbar-track { height: 14px; border-radius: 7px; background: var(--bg-subtle); overflow: hidden; }
+  .hbar-fill { height: 100%; border-radius: 7px; }
+  .region-chart-empty { min-height: 170px; display: flex; align-items: center; justify-content: center; color: var(--text-faint); font-size: 13px; }
+  .week-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-bg); color: var(--accent-dark); border-radius: 100px; padding: 3px 10px; font-size: 12px; font-weight: 700; margin-left: 8px; vertical-align: 3px; }
+  :root[data-theme="dark"] .week-pill { color: var(--accent); }
+  .idle-alert { border: 1px solid var(--amber); background: var(--amber-bg); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 18px; }
+  .idle-alert-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+  .idle-alert-head strong { color: var(--text); }
+  .idle-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .idle-chip { display: inline-flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--border); border-radius: 100px; padding: 4px 6px 4px 12px; font-size: 12.5px; }
+  .idle-chip .muted { font-size: 11.5px; }
+  .idle-chip a { font-weight: 650; color: var(--accent); padding: 2px 8px; border-radius: 100px; background: var(--accent-bg); }
+  .goal-input { width: 110px; padding: 6px 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1 id="page-title">Management Dashboard<span class="week-pill" id="week-pill"></span></h1>
+        <p class="sub" id="scope-sub">Company-wide performance</p>
+      </div>
+      <div id="range-control"></div>
+    </div>
+
+    <div class="filter-bar">
+      <div class="field">
+        <label>Region</label>
+        <select id="f-region"><option value="">All Regions</option></select>
+      </div>
+      <div class="field">
+        <label>Team</label>
+        <select id="f-team"><option value="">All Teams</option></select>
+      </div>
+      <div class="field">
+        <label>Agent</label>
+        <select id="f-agent"><option value="">All Agents</option></select>
+      </div>
+      <div class="field">
+        <label>Account</label>
+        <select id="f-account"><option value="">All Accounts</option></select>
+      </div>
+      <div class="field">
+        <label>Location</label>
+        <select id="f-location"><option value="">All Locations</option></select>
+      </div>
+      <div class="field" style="margin-left:auto;">
+        <label>&nbsp;</label>
+        <button class="btn btn-secondary btn-sm" id="clear-filters">Clear Filters</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div id="idle-alert"></div>
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <h3>Production by Region</h3>
+          <div class="chart-type-toggle" id="region-chart-type" role="group" aria-label="Chart type">
+            <button type="button" data-type="pie" class="active" aria-pressed="true">Pie</button>
+            <button type="button" data-type="bar" aria-pressed="false">Bar</button>
+            <button type="button" data-type="hbar" aria-pressed="false">Ranked</button>
+          </div>
+        </div>
+        <div class="card-body"><div id="region-chart"></div></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Company Goal Progress</h3></div>
+        <div class="card-body" id="goal-body"></div>
+      </div>
+    </div>
+
+    <div class="pill-tabs" style="margin-top:28px;">
+      <button data-tab="agents" class="active">Agent Performance</button>
+      <button data-tab="teams">Team Performance</button>
+      <button data-tab="regions">Regional Performance</button>
+      <button data-tab="goals">Weekly Goals</button>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table id="agents-table">
+          <thead><tr>
+            <th>Agent</th><th>Team</th><th>Region</th><th>Seen</th><th>Closed</th>
+            <th>Closing Ratio</th><th>Total AP</th><th title="Premium per Interview">PPI</th><th>Referrals</th><th>Follow-Ups</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="table-wrap" style="display:none;">
+        <table id="teams-table">
+          <thead><tr>
+            <th>Team</th><th>Region</th><th>Agents</th><th>Seen</th><th>Closed</th>
+            <th>Closing Ratio</th><th>Total AP</th><th title="Premium per Interview">PPI</th><th>Referrals</th><th>Follow-Ups</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="table-wrap" style="display:none;">
+        <table id="regions-table">
+          <thead><tr>
+            <th>Region</th><th>Agents</th><th>Seen</th><th>Closed</th>
+            <th>Closing Ratio</th><th>Total AP</th><th title="Premium per Interview">PPI</th><th>Referrals</th><th>Follow-Ups</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="table-wrap" style="display:none;">
+        <div class="card-body" style="border-bottom:1px solid var(--border); font-size:12.5px;" class="muted">
+          <span class="muted">Weekly interview requirement forecast for <strong id="goals-week"></strong>. Enter each agent's weekly APV goal. People to see = goal ÷ PPI used, rounded up. Interviews remaining = interviews scheduled on the agent's calendar this week (enrollment sessions + follow-ups) not yet completed. Projected premium = projected enrollments (interviews remaining × closing ratio) × PPI. PPI and closing ratio come from the agent's last 30 days; with fewer than 5 interviews the team's average is used, then the company's.</span>
+        </div>
+        <table id="goals-table">
+          <thead><tr>
+            <th>Agent</th><th>Team</th><th>Weekly APV Goal</th><th>APV This Week</th><th>PPI Used</th><th>Closing Ratio Used</th>
+            <th>Basis</th><th>People to See</th><th>Interviews Remaining</th><th>Projected Premium</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('management-dashboard.html');
+    const user = Pulse.getCurrentUser();
+    const D = Pulse.data;
+    let currentRange = 'month';
+    let customStart = null, customEnd = null;
+
+    // Scope current user for team leaders (limited to own team)
+    const scopeTeamId = (user.role === 'team_leader') ? user.teamId : null;
+
+    // Populate filters
+    const regionSel = document.getElementById('f-region');
+    const teamSel = document.getElementById('f-team');
+    const agentSel = document.getElementById('f-agent');
+    const accountSel = document.getElementById('f-account');
+    const locationSel = document.getElementById('f-location');
+
+    let teamsInScope = scopeTeamId ? D.teams.filter(t => t.id === scopeTeamId) : D.teams;
+    regionSel.innerHTML += Pulse.regionOptions();
+    teamsInScope.forEach(t => teamSel.innerHTML += `<option value="${t.id}">${t.name}</option>`);
+    D.users.filter(u => (u.role === 'agent' || u.role === 'team_leader') && (!scopeTeamId || u.teamId === scopeTeamId))
+      .forEach(u => agentSel.innerHTML += `<option value="${u.id}">${u.name}</option>`);
+    D.accounts.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(a => accountSel.innerHTML += `<option value="${a.id}">${a.name}</option>`);
+
+    function refreshLocationOptions() {
+      const prev = locationSel.value;
+      const pool = accountSel.value ? D.locations.filter(l => l.accountId === accountSel.value) : D.locations;
+      locationSel.innerHTML = '<option value="">All Locations</option>' + pool.slice().sort((a, b) => a.name.localeCompare(b.name))
+        .map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+      if (pool.some(l => l.id === prev)) locationSel.value = prev;
+    }
+    refreshLocationOptions();
+
+    if (scopeTeamId) {
+      teamSel.value = scopeTeamId; teamSel.disabled = true;
+      document.getElementById('scope-sub').textContent = (D.teams.find(t=>t.id===scopeTeamId)||{}).name + ' — Team Performance';
+    }
+
+    function activeFilters() {
+      return {
+        range: currentRange,
+        customStart: customStart || undefined,
+        customEnd: customEnd || undefined,
+        region: regionSel.value || undefined,
+        teamId: teamSel.value || undefined,
+        agentId: agentSel.value || undefined,
+        accountId: accountSel.value || undefined,
+        locationId: locationSel.value || undefined,
+      };
+    }
+
+    function render() {
+      const filters = activeFilters();
+      const entries = Pulse.filterEntries(filters);
+      const k = Pulse.computeKPIs(entries);
+      const cards = [
+        { label: 'Employees Seen', value: Pulse.fmtNumber(k.seen) },
+        { label: 'Employees Closed', value: Pulse.fmtNumber(k.closed) },
+        { label: 'Closing Ratio', value: Pulse.fmtPercent(k.closingRatio) },
+        { label: 'Total AP', value: Pulse.fmtCurrency(k.totalAP), accent: true },
+        { label: 'PPI', value: Pulse.fmtCurrency(k.ppe), sub: 'Premium per interview · Target: ' + Pulse.fmtCurrency(D.goals.companyPPI) },
+        { label: 'Referrals', value: Pulse.fmtNumber(k.referrals) },
+        { label: 'Follow-Ups', value: Pulse.fmtNumber(k.followUps) },
+      ];
+      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card ${c.accent ? 'accent' : ''}">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value">${c.value}</div>
+          ${c.sub ? `<div class="kpi-sub">${c.sub}</div>` : ''}
+        </div>`).join('');
+
+      // Region chart (AP by region, respecting current filters minus region itself)
+      const chartFilters = Object.assign({}, filters); delete chartFilters.region;
+      lastRegionData = D.REGIONS.map((r, i) => {
+        const e = Pulse.filterEntries(Object.assign({}, chartFilters, { region: r }));
+        return { region: r, ap: Pulse.computeKPIs(e).totalAP, color: `var(--reg-${(i % 4) + 1})` };
+      });
+      renderRegionChart();
+
+      // Company goal progress
+      const apPct = Math.min(1, k.totalAP / D.goals.companyAP);
+      const ppePct = Math.min(1, k.ppe / D.goals.companyPPI);
+      document.getElementById('goal-body').innerHTML = `
+        <div style="margin-bottom:18px;">
+          <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+            <span class="muted">Total AP vs. Goal</span>
+            <span class="mono"><strong>${Pulse.fmtCurrency(k.totalAP)}</strong> / ${Pulse.fmtCurrency(D.goals.companyAP)}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill ${apPct>=1?'over':''}" style="width:${apPct*100}%"></div></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+            <span class="muted">PPI (Premium per Interview) vs. Goal</span>
+            <span class="mono"><strong>${Pulse.fmtCurrency(k.ppe)}</strong> / ${Pulse.fmtCurrency(D.goals.companyPPI)}</span>
+          </div>
+          <div class="progress-track"><div class="progress-fill ${ppePct>=1?'over':''}" style="width:${ppePct*100}%"></div></div>
+        </div>`;
+
+      renderAgentsTable(filters);
+      renderTeamsTable(filters);
+      renderRegionsTable(filters);
+      renderGoalsTable(filters);
+      renderIdleAlert();
+    }
+
+    // ---- Week number, this week's calendar, unscheduled-agent alert (GOAL 01, CAL 01, NOT 01, LEAD 01) ----
+    document.getElementById('week-pill').textContent = 'Week ' + Pulse.weekNumber();
+    if (scopeTeamId) document.getElementById('page-title').firstChild.textContent = 'Team Dashboard';
+
+    function renderIdleAlert() {
+      const teamId = scopeTeamId || teamSel.value || null;
+      let idle = Pulse.calendar.unscheduledAgents(teamId);
+      if (regionSel.value) idle = idle.filter(u => u.region === regionSel.value);
+      const el = document.getElementById('idle-alert');
+      if (!idle.length) { el.innerHTML = ''; return; }
+      const teamName = id => (D.teams.find(t => t.id === id) || {}).name || '';
+      el.innerHTML = `
+        <div class="idle-alert" role="alert">
+          <div class="idle-alert-head">
+            <span>⚠</span>
+            <strong>${idle.length} agent${idle.length === 1 ? ' has' : 's have'} no work scheduled for ${Pulse.weekLabel()}</strong>
+            <span class="muted" style="font-size:12.5px;">Enrollments, follow-ups and site visits count as scheduled work. Holidays, meetings and time off don't.</span>
+          </div>
+          <div class="idle-list">${idle.map(u => `
+            <span class="idle-chip">${u.name} ${scopeTeamId ? '' : `<span class="muted">${teamName(u.teamId)}</span>`}
+              <a href="team-calendar.html?assign=${encodeURIComponent(u.id)}">Assign</a></span>`).join('')}
+          </div>
+        </div>`;
+    }
+
+    function renderGoalsTable(filters) {
+      document.getElementById('goals-week').textContent = Pulse.weekLabel();
+      const pool = D.users.filter(u => (u.role === 'agent' || u.role === 'team_leader') && u.status === 'active'
+        && (!scopeTeamId || u.teamId === scopeTeamId) && (!filters.teamId || u.teamId === filters.teamId)
+        && (!filters.region || u.region === filters.region) && (!filters.agentId || u.id === filters.agentId))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      document.querySelector('#goals-table tbody').innerHTML = pool.length ? pool.map(u => {
+        const p = Pulse.weeklyPlan(u.id);
+        const team = D.teams.find(t => t.id === u.teamId);
+        const own = p.basis.startsWith('Your');
+        return `<tr>
+          <td><strong>${u.name}</strong></td>
+          <td class="muted">${team ? team.name : '—'}</td>
+          <td><input type="number" class="goal-input" min="0" step="500" value="${p.goal || ''}" placeholder="0" data-goal="${u.id}" aria-label="Weekly APV goal for ${u.name}"></td>
+          <td class="mono">${Pulse.fmtCurrency(p.wtd.totalAP)}</td>
+          <td class="mono">${p.ppi ? Pulse.fmtCurrency(p.ppi) : '—'}</td>
+          <td class="mono">${p.ppi ? Pulse.fmtPercent(p.closing) : '—'}</td>
+          <td>${own ? '<span class="badge badge-blue">Agent actual</span>' : '<span class="badge badge-gray">' + (p.basis.startsWith('Team') ? 'Team average' : 'Company average') + '</span>'}</td>
+          <td class="mono"><strong>${p.peopleToSee == null ? '—' : p.peopleToSee}</strong></td>
+          <td class="mono" title="${p.scheduled.total} scheduled this week, ${p.scheduled.done} completed">${!p.scheduled.total ? '<span class="badge badge-amber">None scheduled</span>' : p.remainingInterviews === 0 ? '<span class="badge badge-green">All done</span>' : p.remainingInterviews}</td>
+          <td class="mono" title="${p.projectedPremium == null ? '' : p.projectedEnrollments + ' projected enrollments × ' + Pulse.fmtCurrency(p.ppi) + ' PPI'}">${p.projectedPremium == null ? '—' : Pulse.fmtCurrency(p.projectedPremium)}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="10" class="empty-state">No agents match the selected filters.</td></tr>';
+      document.querySelectorAll('[data-goal]').forEach(inp => inp.addEventListener('change', () => {
+        Pulse.setWeeklyGoal(inp.dataset.goal, parseFloat(inp.value) || 0);
+        renderGoalsTable(activeFilters());
+      }));
+    }
+
+    // ---- Region chart: pie (default), bar, ranked horizontal bar ----
+    let lastRegionData = [];
+    let regionChartType = 'pie';
+    try {
+      const saved = localStorage.getItem('pulse_region_chart_type');
+      if (['pie', 'bar', 'hbar'].includes(saved)) regionChartType = saved;
+    } catch (e) {}
+
+    function renderRegionChart() {
+      const el = document.getElementById('region-chart');
+      const data = lastRegionData;
+      const total = data.reduce((s, r) => s + r.ap, 0);
+      document.querySelectorAll('#region-chart-type button').forEach(b => {
+        const on = b.dataset.type === regionChartType;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-pressed', on);
+      });
+
+      if (regionChartType === 'bar') {
+        const maxAP = Math.max(1, ...data.map(r => r.ap));
+        el.innerHTML = `<div class="bar-chart">${data.map(r => `
+          <div class="bar-col">
+            <div class="bar-val">${Pulse.fmtCurrency(r.ap)}</div>
+            <div class="bar" style="height:${Math.max(4, (r.ap / maxAP) * 100)}%"></div>
+            <div class="bar-label">${r.region}</div>
+          </div>`).join('')}</div>`;
+        return;
+      }
+
+      if (!total) { el.innerHTML = '<div class="region-chart-empty">No production for the selected filters.</div>'; return; }
+
+      if (regionChartType === 'hbar') {
+        const sorted = data.slice().sort((a, b) => b.ap - a.ap);
+        const maxAP = Math.max(1, sorted[0].ap);
+        el.innerHTML = `<div class="hbar-chart">${sorted.map(r => `
+          <div class="hbar-row">
+            <span>${r.region}</span>
+            <div class="hbar-track"><div class="hbar-fill" style="width:${(r.ap / maxAP) * 100}%; background:${r.color}"></div></div>
+            <span class="mono"><strong>${Pulse.fmtCurrency(r.ap)}</strong></span>
+          </div>`).join('')}</div>`;
+        return;
+      }
+
+      // Pie
+      const cx = 80, cy = 80, rad = 78;
+      let angle = -Math.PI / 2;
+      const slices = data.filter(r => r.ap > 0).map(r => {
+        const frac = r.ap / total;
+        if (frac >= 0.9999) {
+          return `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${r.color}"><title>${r.region}: ${Pulse.fmtCurrency(r.ap)}</title></circle>`;
+        }
+        const a0 = angle, a1 = angle + frac * Math.PI * 2;
+        angle = a1;
+        const x0 = cx + rad * Math.cos(a0), y0 = cy + rad * Math.sin(a0);
+        const x1 = cx + rad * Math.cos(a1), y1 = cy + rad * Math.sin(a1);
+        const large = frac > 0.5 ? 1 : 0;
+        return `<path d="M${cx},${cy} L${x0.toFixed(2)},${y0.toFixed(2)} A${rad},${rad} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} Z" fill="${r.color}"><title>${r.region}: ${Pulse.fmtCurrency(r.ap)} (${Math.round(frac * 100)}%)</title></path>`;
+      }).join('');
+      el.innerHTML = `
+        <div class="pie-wrap">
+          <svg viewBox="0 0 160 160" role="img" aria-label="Production by region pie chart">${slices}</svg>
+          <div class="pie-legend">${data.map(r => `
+            <div class="pie-legend-row">
+              <span class="pie-swatch" style="background:${r.color}"></span>
+              <span>${r.region}</span>
+              <span class="mono"><strong>${Pulse.fmtCurrency(r.ap)}</strong></span>
+              <span class="pct">${Math.round((r.ap / total) * 100)}%</span>
+            </div>`).join('')}</div>
+        </div>`;
+    }
+
+    document.querySelectorAll('#region-chart-type button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        regionChartType = btn.dataset.type;
+        try { localStorage.setItem('pulse_region_chart_type', regionChartType); } catch (e) {}
+        renderRegionChart();
+      });
+    });
+
+    function renderAgentsTable(filters) {
+      const pool = D.users.filter(u => (u.role === 'agent' || u.role === 'team_leader') && (!scopeTeamId || u.teamId === scopeTeamId));
+      const rows = pool.map(u => {
+        const f = Object.assign({}, filters, { agentId: u.id });
+        if (filters.agentId && filters.agentId !== u.id) return null;
+        const e = Pulse.filterEntries(f);
+        if (!e.length) return null;
+        const k = Pulse.computeKPIs(e);
+        const team = D.teams.find(t => t.id === u.teamId);
+        return { u, team, k };
+      }).filter(Boolean).sort((a, b) => b.k.totalAP - a.k.totalAP);
+
+      document.querySelector('#agents-table tbody').innerHTML = rows.length ? rows.map(r => `
+        <tr>
+          <td><strong>${r.u.name}</strong></td>
+          <td class="muted">${r.team ? r.team.name : '—'}</td>
+          <td class="muted">${r.u.region}</td>
+          <td class="mono">${r.k.seen}</td>
+          <td class="mono">${r.k.closed}</td>
+          <td class="mono">${Pulse.fmtPercent(r.k.closingRatio)}</td>
+          <td class="mono"><strong>${Pulse.fmtCurrency(r.k.totalAP)}</strong></td>
+          <td class="mono">${Pulse.fmtCurrency(r.k.ppe)}</td>
+          <td class="mono">${r.k.referrals}</td>
+          <td class="mono">${r.k.followUps}</td>
+        </tr>`).join('') : `<tr><td colspan="10" class="empty-state">No activity for the selected filters.</td></tr>`;
+    }
+
+    function renderTeamsTable(filters) {
+      const rows = teamsInScope.map(t => {
+        const f = Object.assign({}, filters, { teamId: t.id });
+        const e = Pulse.filterEntries(f);
+        if (!e.length) return null;
+        const k = Pulse.computeKPIs(e);
+        const agentCount = D.users.filter(u => u.teamId === t.id).length;
+        return { t, k, agentCount };
+      }).filter(Boolean).sort((a, b) => b.k.totalAP - a.k.totalAP);
+
+      document.querySelector('#teams-table tbody').innerHTML = rows.length ? rows.map(r => `
+        <tr>
+          <td><strong>${r.t.name}</strong></td>
+          <td class="muted">${r.t.region}</td>
+          <td class="mono">${r.agentCount}</td>
+          <td class="mono">${r.k.seen}</td>
+          <td class="mono">${r.k.closed}</td>
+          <td class="mono">${Pulse.fmtPercent(r.k.closingRatio)}</td>
+          <td class="mono"><strong>${Pulse.fmtCurrency(r.k.totalAP)}</strong></td>
+          <td class="mono">${Pulse.fmtCurrency(r.k.ppe)}</td>
+          <td class="mono">${r.k.referrals}</td>
+          <td class="mono">${r.k.followUps}</td>
+        </tr>`).join('') : `<tr><td colspan="10" class="empty-state">No activity for the selected filters.</td></tr>`;
+    }
+
+    function renderRegionsTable(filters) {
+      const regions = scopeTeamId ? [D.teams.find(t=>t.id===scopeTeamId).region] : D.REGIONS;
+      const rows = regions.map(region => {
+        const f = Object.assign({}, filters, { region });
+        const e = Pulse.filterEntries(f);
+        if (!e.length) return null;
+        const k = Pulse.computeKPIs(e);
+        const agentCount = D.users.filter(u => u.region === region && (u.role === 'agent' || u.role === 'team_leader')).length;
+        return { region, k, agentCount };
+      }).filter(Boolean).sort((a, b) => b.k.totalAP - a.k.totalAP);
+
+      document.querySelector('#regions-table tbody').innerHTML = rows.length ? rows.map(r => `
+        <tr>
+          <td><strong>${r.region}</strong></td>
+          <td class="mono">${r.agentCount}</td>
+          <td class="mono">${r.k.seen}</td>
+          <td class="mono">${r.k.closed}</td>
+          <td class="mono">${Pulse.fmtPercent(r.k.closingRatio)}</td>
+          <td class="mono"><strong>${Pulse.fmtCurrency(r.k.totalAP)}</strong></td>
+          <td class="mono">${Pulse.fmtCurrency(r.k.ppe)}</td>
+          <td class="mono">${r.k.referrals}</td>
+          <td class="mono">${r.k.followUps}</td>
+        </tr>`).join('') : `<tr><td colspan="9" class="empty-state">No activity for the selected filters.</td></tr>`;
+    }
+
+    accountSel.addEventListener('change', () => { refreshLocationOptions(); render(); });
+    [regionSel, teamSel, agentSel, locationSel].forEach(sel => sel.addEventListener('change', render));
+    document.getElementById('clear-filters').addEventListener('click', () => {
+      regionSel.value = ''; if (!scopeTeamId) teamSel.value = ''; agentSel.value = ''; accountSel.value = '';
+      refreshLocationOptions();
+      render();
+    });
+    Pulse.mountRangeControl(document.getElementById('range-control'), {
+      initial: currentRange,
+      onChange(state) {
+        currentRange = state.range;
+        customStart = state.customStart;
+        customEnd = state.customEnd;
+        render();
+      },
+    });
+    document.querySelectorAll('.pill-tabs button[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.pill-tabs button[data-tab]').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('#agents-table').forEach(t => t.parentElement.style.display = 'none');
+        document.querySelectorAll('#teams-table').forEach(t => t.parentElement.style.display = 'none');
+        document.querySelectorAll('#regions-table').forEach(t => t.parentElement.style.display = 'none');
+        document.querySelectorAll('#goals-table').forEach(t => t.parentElement.style.display = 'none');
+        document.getElementById(btn.dataset.tab + '-table').parentElement.style.display = '';
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

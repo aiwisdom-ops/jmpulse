@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Log Activity — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  .pda-banner { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px solid var(--border); background: var(--bg-subtle); border-radius: 9px; padding: 10px 14px; margin-top: 16px; font-size: 13px; }
+  .pda-banner strong { color: var(--heading); }
+  .readonly-val { border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; color: var(--text-muted); background: transparent; min-height: 42px; }
+  .product-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .product-table th { text-align: left; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-faint); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .product-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); }
+  .product-table td:first-child { font-weight: 600; }
+  .product-table input { padding: 6px 8px; font-size: 13px; max-width: 120px; }
+  .product-table .total { font-variant-numeric: tabular-nums; font-weight: 650; }
+  .product-table tfoot td { font-weight: 700; background: var(--bg-subtle); }
+  .pda-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; }
+  .radio-row { display: flex; gap: 14px; flex-wrap: wrap; padding-top: 6px; }
+  .radio-row label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 500; }
+  .radio-row input { width: auto; }
+  .ap-box { font-weight: 700; }
+  @media (max-width: 560px) { .product-table input { max-width: 80px; } }
+</style>
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page" style="max-width:920px;">
+    <div class="page-header">
+      <div>
+        <h1>Log Activity</h1>
+        <p class="sub">Enter details right after your meeting. The form follows the payroll deduction authorization (PDA) format of the account you pick.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <form id="entry-form" novalidate>
+          <div class="section-title" style="margin-top:0;">Meeting Details</div>
+          <div class="form-grid">
+            <div class="field-group">
+              <label for="f-date">Date</label>
+              <input type="date" id="f-date" required>
+            </div>
+            <div class="field-group">
+              <label for="f-account">Account</label>
+              <select id="f-account" required></select>
+              <span class="hint">Accounts where you have an assigned location.</span>
+            </div>
+            <div class="field-group">
+              <label for="f-location">Location</label>
+              <select id="f-location" required></select>
+              <span class="hint">Only your assigned locations for this account.</span>
+            </div>
+            <div class="field-group">
+              <label>Account Type</label>
+              <div class="segmented" id="f-kind">
+                <button type="button" data-val="New">New Account</button>
+                <button type="button" data-val="Existing" class="active">Existing Account</button>
+              </div>
+            </div>
+            <div class="field-group span2">
+              <label>Meeting Format</label>
+              <div class="segmented" id="f-mode">
+                <button type="button" data-val="In-Person" class="active">In-Person</button>
+                <button type="button" data-val="Virtual">Virtual</button>
+              </div>
+            </div>
+          </div>
+          <div class="pda-banner" id="pda-banner"></div>
+
+          <div class="section-title">Employee</div>
+          <div class="form-grid">
+            <div class="field-group">
+              <label for="f-employee">Employee Name</label>
+              <input type="text" id="f-employee" placeholder="Jane Doe" required>
+            </div>
+            <div class="field-group">
+              <label for="f-dob">Date of Birth</label>
+              <input type="date" id="f-dob">
+            </div>
+            <div class="field-group">
+              <label for="f-email">Email Address</label>
+              <input type="text" id="f-email" placeholder="jane.doe@example.com" autocomplete="off">
+            </div>
+            <div class="field-group">
+              <label for="f-cell">Cell Phone</label>
+              <input type="tel" id="f-cell" placeholder="(954) 555-0100" autocomplete="off">
+            </div>
+            <div class="field-group span2">
+              <label>Status</label>
+              <div class="segmented status" id="f-status">
+                <button type="button" data-val="Enrolled" class="active">Enrolled</button>
+                <button type="button" data-val="Waived">Waived</button>
+                <button type="button" data-val="Follow-Up">Follow-Up</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="enrollment-fields">
+            <div class="section-title" id="pda-title" style="margin-top:28px;">Enrollment &amp; Premium</div>
+
+            <!-- Identification fields used by the BCSB, Sunshine United and CTA / Orange County PDAs -->
+            <div class="form-grid" id="pda-id-fields" style="margin-bottom:16px;">
+              <div class="field-group" data-pda="BCSB Sunshine CTA"><label for="f-empid">Employee ID</label><input type="text" id="f-empid" placeholder="Employee ID"></div>
+              <div class="field-group" data-pda="BCSB Sunshine CTA"><label for="f-ssn4">Employee SSN (last four)</label><input type="text" id="f-ssn4" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off"></div>
+              <div class="field-group" data-pda="BCSB Sunshine CTA"><label id="employer-label">Employer</label><div class="readonly-val" id="f-employer"></div></div>
+              <div class="field-group" data-pda="BCSB"><label for="f-groupno">Employer Group Number</label><input type="text" id="f-groupno" placeholder="Group number"></div>
+              <div class="field-group" data-pda="Sunshine"><label>Union</label><div class="readonly-val" id="f-union"></div></div>
+              <div class="field-group" data-pda="BCSB Sunshine CTA"><label id="site-label">Location</label><div class="readonly-val" id="f-site"></div></div>
+              <div class="field-group" data-pda="Sunshine">
+                <label>Region</label>
+                <div class="radio-row" id="f-region">
+                  <label><input type="radio" name="pda-region" value="North" checked> North</label>
+                  <label><input type="radio" name="pda-region" value="Central"> Central</label>
+                  <label><input type="radio" name="pda-region" value="South"> South</label>
+                </div>
+              </div>
+              <div class="field-group" data-pda="Sunshine"><label>Agent Name / Number</label><div class="readonly-val" id="f-agent"></div></div>
+              <div class="field-group" data-pda="BCSB Sunshine CTA"><label for="f-startdate">Payroll Deduction Start Date</label><input type="date" id="f-startdate"></div>
+            </div>
+
+            <!-- Product grid for PDA formats -->
+            <div id="pda-products" style="margin-bottom:16px;">
+              <div class="pda-wrap">
+                <table class="product-table">
+                  <thead><tr><th>Product</th><th>Current Deduction</th><th>New / Change (+/−)</th><th>Deduction Total</th></tr></thead>
+                  <tbody id="product-rows"></tbody>
+                  <tfoot><tr><td>New total deduction(s) per pay period</td><td class="total" id="sum-current">$0.00</td><td class="total" id="sum-change">$0.00</td><td class="total" id="sum-total">$0.00</td></tr></tfoot>
+                </table>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field-group" id="carrier-group">
+                <label for="f-carrier">Carrier</label>
+                <select id="f-carrier"><option>Aflac</option><option>Chubb</option><option>Colonial</option><option>Other</option></select>
+              </div>
+              <div class="field-group">
+                <label for="f-frequency">Deduction Frequency</label>
+                <select id="f-frequency">
+                  <option value="Weekly">Weekly (52/yr)</option>
+                  <option value="Bi-Weekly">Bi-Weekly (26/yr)</option>
+                  <option value="Semi-Monthly">Semi-Monthly (24/yr)</option>
+                  <option value="Monthly">Monthly (12/yr)</option>
+                  <option value="20 Pay">20 Pay (20/yr)</option>
+                </select>
+                <span class="hint" id="freq-hint"></span>
+              </div>
+              <div class="field-group" id="amount-group">
+                <label for="f-deduction">Deduction Amount</label>
+                <input type="number" id="f-deduction" min="0" step="0.01" placeholder="0.00">
+              </div>
+              <div class="field-group">
+                <label for="f-ap">Total Annualized Premium</label>
+                <input type="text" id="f-ap" readonly class="ap-box">
+                <span class="hint" id="ap-hint">Auto-calculated: deduction × pay periods per year.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="section-title">Referrals</div>
+          <div class="toggle-row" style="margin-bottom:14px;">
+            <label class="switch"><input type="checkbox" id="f-referral"><span class="slider"></span></label>
+            <span style="font-size:13.5px; font-weight:600;">This meeting generated a referral</span>
+          </div>
+          <div id="referral-fields" style="display:none;">
+            <div id="referral-rows"></div>
+            <button type="button" class="btn btn-secondary btn-sm" id="add-referral">+ Add Referral</button>
+          </div>
+
+          <div class="section-title">Notes</div>
+          <div class="field-group">
+            <label for="f-notes">Special Notes</label>
+            <textarea id="f-notes" placeholder="Optional. Anything worth flagging for next visit or follow-up."></textarea>
+          </div>
+
+          <p class="field-error" id="form-error" style="display:none; margin-top:14px;"></p>
+          <div style="display:flex; gap:10px; margin-top:22px;">
+            <button type="submit" class="btn btn-primary">Save Entry</button>
+            <button type="button" class="btn btn-secondary" id="reset-btn">Clear</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="section-title">Entries Logged This Session</div>
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Employee</th><th>Location</th><th>PDA Format</th><th>Status</th><th>Frequency</th><th>AP</th><th>Referral</th></tr></thead>
+          <tbody id="session-rows"><tr><td colspan="7" class="empty-state">Nothing logged yet this session.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Entry saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('activity-entry.html');
+    const user = Pulse.getCurrentUser();
+    const D = Pulse.data;
+    const FREQ = D.FREQUENCIES;
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const money = n => '$' + (Math.round(n * 100) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const todayISO = () => Pulse.isoLocal(new Date());
+
+    // ACT 04: product lists for each PDA format (taken from the reference forms; confirm against the approved templates).
+    const PDA_LAYOUTS = {
+      'BCSB': { key: 'BCSB', title: 'BCSB Payroll Premium Deduction Authorization', carrier: 'Chubb (Combined)', employerLabel: 'Employer', siteLabel: 'Location',
+        products: ['Accident', 'Life', 'Critical Illness'] },
+      'Sunshine United': { key: 'Sunshine', title: 'Sunshine United Payroll Premium Deduction Authorization', carrier: 'Multiple (Sunshine United)', employerLabel: 'Employer', siteLabel: 'School Name',
+        products: ['Chubb Accident', 'Chubb Cancer / Critical Illness', 'Chubb Hospital', 'Chubb Disability', 'Chubb LifeTime Benefit Term', 'Dental', 'Vision', 'US Legal Services', 'Pet Membership', 'Aflac Group Accident', 'Aflac Group Critical Illness with Cancer', 'Aflac Group Hospital Indemnity'] },
+      'CTA / Orange County': { key: 'CTA', title: 'CTA / Orange County Payroll Deduction Authorization', carrier: 'Multiple (CTA / Orange County)', employerLabel: 'Employer', siteLabel: 'School / Worksite',
+        products: ['Accident', 'Critical Illness', 'Hospital Indemnity', 'Disability', 'Life'], pending: true },
+      'Generic': { key: 'Generic', title: 'Enrollment & Premium (Generic)', products: [] },
+    };
+
+    $('f-date').value = todayISO();
+    $('f-date').max = todayISO();
+    $('f-dob').max = todayISO();
+
+    // ACT 02: accounts the agent can work, and only that agent's assigned locations under the chosen account.
+    const myLocs = D.locations.filter(l => Pulse.isAssignedTo(l, user.id));
+    const accIds = [...new Set(myLocs.map(l => l.accountId))];
+    const accSel = $('f-account');
+    accSel.innerHTML = accIds.length
+      ? accIds.map(id => D.accounts.find(a => a.id === id)).sort((a, b) => a.name.localeCompare(b.name)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')
+      : '<option value="">No locations currently assigned</option>';
+    const account = () => D.accounts.find(a => a.id === accSel.value);
+    const location_ = () => D.locations.find(l => l.id === $('f-location').value);
+    const layout = () => PDA_LAYOUTS[(account() || {}).pdaFormat || 'Generic'] || PDA_LAYOUTS.Generic;
+    const fmtRules = () => D.PDA_FORMATS[(account() || {}).pdaFormat || 'Generic'] || D.PDA_FORMATS.Generic;
+
+    function populateLocations() {
+      const locs = myLocs.filter(l => l.accountId === accSel.value).sort((a, b) => a.name.localeCompare(b.name));
+      $('f-location').innerHTML = locs.map(l => `<option value="${l.id}">${esc(l.name)}</option>`).join('');
+    }
+
+    function applyLayout() {
+      const acc = account();
+      const L = layout(), rules = fmtRules();
+      const isPDA = L.key !== 'Generic';
+      $('pda-banner').innerHTML = acc
+        ? `<span class="badge badge-blue">PDA format: ${esc(rules.label)}</span><span>${esc(L.title)}</span>${L.pending ? '<span class="badge badge-amber">Template pending confirmation</span>' : ''}`
+        : 'Choose an account to see its PDA format.';
+      $('pda-title').textContent = isPDA ? L.title : 'Enrollment & Premium';
+      document.querySelectorAll('#pda-id-fields [data-pda]').forEach(el => { el.style.display = el.dataset.pda.split(' ').includes(L.key) ? '' : 'none'; });
+      $('pda-id-fields').style.display = isPDA ? '' : 'none';
+      $('pda-products').style.display = isPDA ? '' : 'none';
+      $('carrier-group').style.display = isPDA ? 'none' : '';
+      $('amount-group').style.display = isPDA ? 'none' : '';
+      $('employer-label').textContent = L.employerLabel || 'Employer';
+      $('site-label').textContent = L.siteLabel || 'Location';
+      $('f-employer').textContent = acc ? acc.name : '—';
+      $('f-union').textContent = acc ? (acc.name.match(/\(([^)]+)\)/) || [])[1] || acc.name : '—';
+      $('f-site').textContent = (location_() || {}).name || '—';
+      $('f-agent').textContent = user.name + ' · #' + user.id.replace(/[^a-z0-9]/gi, '').slice(-6).toUpperCase();
+      // ACT 01: 20 Pay is available for every PDA format (rules.allows20Pay is true for all of them).
+      const twenty = $('f-frequency').querySelector('option[value="20 Pay"]');
+      twenty.disabled = !rules.allows20Pay;
+      if (!rules.allows20Pay && $('f-frequency').value === '20 Pay') $('f-frequency').value = rules.defaultFrequency;
+      $('freq-hint').textContent = rules.allows20Pay ? '20 Pay (20 deductions a year) is available for this account.' : '20 Pay isn\'t used by this account.';
+      $('product-rows').innerHTML = L.products.map((p, i) => `
+        <tr><td>${esc(p)}</td>
+          <td><input type="number" step="0.01" min="0" data-cur="${i}" placeholder="0.00" aria-label="${esc(p)} current deduction"></td>
+          <td><input type="number" step="0.01" data-chg="${i}" placeholder="0.00" aria-label="${esc(p)} new or change"></td>
+          <td class="total" data-tot="${i}">$0.00</td></tr>`).join('');
+      $('ap-hint').textContent = isPDA ? 'Auto-calculated: new/change per pay period × pay periods per year.' : 'Auto-calculated: deduction × pay periods per year.';
+      recalcAP();
+    }
+    function onAccountChange() {
+      populateLocations();
+      const rules = fmtRules();
+      $('f-frequency').value = rules.defaultFrequency;
+      applyLayout();
+    }
+    accSel.addEventListener('change', onAccountChange);
+    $('f-location').addEventListener('change', () => { $('f-site').textContent = (location_() || {}).name || '—'; });
+
+    // Segmented controls
+    function wireSegment(id, onChange) {
+      const el = $(id);
+      el.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+        el.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (onChange) onChange(btn.dataset.val);
+      }));
+    }
+    const activeVal = id => document.querySelector('#' + id + ' button.active').dataset.val;
+    wireSegment('f-kind');
+    wireSegment('f-mode');
+    wireSegment('f-status', val => { $('enrollment-fields').style.display = val === 'Enrolled' ? 'block' : 'none'; });
+
+    // Premium
+    function productSums() {
+      let cur = 0, chg = 0;
+      layout().products.forEach((p, i) => {
+        const c = parseFloat((document.querySelector(`[data-cur="${i}"]`) || {}).value) || 0;
+        const n = parseFloat((document.querySelector(`[data-chg="${i}"]`) || {}).value) || 0;
+        cur += c; chg += n;
+        const cell = document.querySelector(`[data-tot="${i}"]`);
+        if (cell) cell.textContent = money(c + n);
+      });
+      return { cur, chg, total: cur + chg };
+    }
+    function recalcAP() {
+      const periods = FREQ[$('f-frequency').value] || 0;
+      let perPeriod;
+      if (layout().key !== 'Generic') {
+        const s = productSums();
+        $('sum-current').textContent = money(s.cur); $('sum-change').textContent = money(s.chg); $('sum-total').textContent = money(s.total);
+        perPeriod = Math.max(0, s.chg);
+      } else {
+        perPeriod = parseFloat($('f-deduction').value) || 0;
+      }
+      const ap = perPeriod * periods;
+      $('f-ap').value = ap ? Pulse.fmtCurrency(ap) : '';
+      return ap;
+    }
+    $('f-deduction').addEventListener('input', recalcAP);
+    $('f-frequency').addEventListener('change', recalcAP);
+    $('product-rows').addEventListener('input', recalcAP);
+    $('f-ssn4').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); });
+
+    // Referrals
+    function addReferralRow() {
+      const row = document.createElement('div');
+      row.className = 'referral-row';
+      row.innerHTML = `
+        <select class="ref-type" aria-label="Referral type"><option>Individual</option><option>Group</option></select>
+        <input type="text" class="ref-name" placeholder="Name" aria-label="Referral name">
+        <input type="tel" class="ref-contact" placeholder="Phone or email" aria-label="Referral contact">
+        <button type="button" class="icon-btn" title="Remove">✕</button>`;
+      row.querySelector('.icon-btn').addEventListener('click', () => row.remove());
+      $('referral-rows').appendChild(row);
+    }
+    $('add-referral').addEventListener('click', addReferralRow);
+    $('f-referral').addEventListener('change', e => {
+      $('referral-fields').style.display = e.target.checked ? 'block' : 'none';
+      if (e.target.checked && !document.querySelectorAll('.referral-row').length) addReferralRow();
+    });
+
+    // Session log (front-end only demo)
+    const sessionEntries = [];
+    function renderSession() {
+      const tbody = $('session-rows');
+      if (!sessionEntries.length) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">Nothing logged yet this session.</td></tr>`; return; }
+      const badgeMap = { Enrolled: 'badge-green', Waived: 'badge-gray', 'Follow-Up': 'badge-amber' };
+      tbody.innerHTML = sessionEntries.map(e => `
+        <tr>
+          <td>${esc(e.employee)}</td><td class="muted">${esc(e.location)}</td>
+          <td><span class="badge badge-blue">${esc(e.pda)}</span></td>
+          <td><span class="badge ${badgeMap[e.status]}">${e.status}</span></td>
+          <td class="muted">${e.status === 'Enrolled' ? esc(e.frequency) : '—'}</td>
+          <td class="mono">${e.ap ? Pulse.fmtCurrency(e.ap) : '—'}</td>
+          <td>${e.referral ? `<span class="badge badge-blue">${e.numReferrals} referral${e.numReferrals > 1 ? 's' : ''}</span>` : '<span class="faint">—</span>'}</td>
+        </tr>`).join('');
+    }
+    function showToast(text) {
+      const t = $('toast');
+      $('toast-text').textContent = text;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function validate(status) {
+      const L = layout();
+      if (!accIds.length) return 'You have no assigned locations. Contact your manager.';
+      if (!$('f-employee').value.trim()) return 'Enter the employee\'s name.';
+      const email = $('f-email').value.trim(), cell = $('f-cell').value.replace(/\D/g, '');
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return 'The email address doesn\'t look right.';
+      if ($('f-cell').value.trim() && cell.length !== 10) return 'Enter a 10-digit cell phone number.';
+      const dob = $('f-dob').value;
+      if (dob && dob > todayISO()) return 'Date of birth can\'t be in the future.';
+      if (status !== 'Enrolled') return '';
+      if (!dob) return 'Enter the employee\'s date of birth.';
+      if (!email && !cell) return 'Enter an email address or cell phone number.';
+      if (L.key === 'Generic') {
+        if (!(parseFloat($('f-deduction').value) > 0)) return 'Enter the deduction amount.';
+        return '';
+      }
+      if (!$('f-empid').value.trim()) return 'Enter the employee ID.';
+      if (!/^\d{4}$/.test($('f-ssn4').value)) return 'Enter the last four digits of the employee\'s SSN.';
+      if (!$('f-startdate').value) return 'Enter the payroll deduction start date.';
+      if (!(productSums().chg > 0)) return 'Enter at least one new or changed product deduction.';
+      return '';
+    }
+
+    function resetForm() {
+      $('entry-form').reset();
+      $('f-date').value = todayISO();
+      document.querySelectorAll('#f-kind button, #f-mode button, #f-status button').forEach(b => b.classList.remove('active'));
+      document.querySelector('#f-kind button[data-val="Existing"]').classList.add('active');
+      document.querySelector('#f-mode button[data-val="In-Person"]').classList.add('active');
+      document.querySelector('#f-status button[data-val="Enrolled"]').classList.add('active');
+      $('enrollment-fields').style.display = 'block';
+      $('referral-fields').style.display = 'none';
+      $('referral-rows').innerHTML = '';
+      $('form-error').style.display = 'none';
+      if (accIds.length) accSel.value = accSel.options[0].value;
+      onAccountChange();
+    }
+    $('reset-btn').addEventListener('click', resetForm);
+
+    $('entry-form').addEventListener('submit', e => {
+      e.preventDefault();
+      const status = activeVal('f-status');
+      const problem = validate(status);
+      if (problem) { $('form-error').textContent = problem; $('form-error').style.display = ''; return; }
+      const loc = location_();
+      const ap = status === 'Enrolled' ? recalcAP() : 0;
+      const referral = $('f-referral').checked;
+      sessionEntries.unshift({
+        employee: $('f-employee').value.trim(), location: loc ? loc.name : '—', status, pda: fmtRules().label,
+        frequency: $('f-frequency').value, ap, referral, numReferrals: referral ? document.querySelectorAll('.referral-row').length : 0,
+      });
+      renderSession();
+      showToast(status === 'Follow-Up' ? 'Entry saved and added to your follow-ups' : 'Entry saved');
+      resetForm();
+    });
+
+    onAccountChange();
+  </script>
+</body>
+</html>

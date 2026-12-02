@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Locations — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  .view-tabs { display: flex; gap: 6px; margin-bottom: 14px; flex-wrap: wrap; }
+  .loc-addr { font-size: 12px; color: var(--text-faint); margin-top: 3px; }
+  .loc-addr a { color: var(--accent); }
+  .status-cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .seg-inline { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg-inline button { border: none; background: var(--card); padding: 9px 14px; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; font-family: inherit; }
+  .seg-inline button + button { border-left: 1px solid var(--border); }
+  .seg-inline button.active { background: var(--navy); color: var(--on-accent); }
+  .modal.wide { max-width: 600px; }
+  .badge-purple { background: color-mix(in srgb, #8A5CC2 16%, var(--card)); color: #8A5CC2; }
+  :root[data-theme="dark"] .badge-purple { color: #B88BE8; }
+</style>
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>My Locations</h1>
+        <p class="sub">Your assigned locations, plus the businesses you're prospecting. Update a location's status as you work it.</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-secondary" id="new-group-btn">+ New Group</button>
+        <a href="activity-entry.html" class="btn btn-primary">+ Log Activity</a>
+      </div>
+    </div>
+
+    <div class="pill-tabs view-tabs" id="view-tabs">
+      <button data-view="locations" class="active">Assigned Locations <span id="count-locations"></span></button>
+      <button data-view="prospects">Group Prospects <span id="count-prospects"></span></button>
+    </div>
+
+    <!-- Assigned locations -->
+    <div id="view-locations">
+      <div class="filter-bar">
+        <div class="search-input" style="flex:1; min-width:220px;">
+          <input type="text" id="search" placeholder="Search location or account…">
+        </div>
+        <div class="field">
+          <label>Location Status</label>
+          <select id="f-locstatus"><option value="">All Statuses</option></select>
+        </div>
+        <div class="pill-tabs" id="status-filter" style="margin:0;">
+          <button data-val="all" class="active">All</button>
+          <button data-val="worked">Worked</button>
+          <button data-val="not-worked">Not Worked</button>
+          <button data-val="expiring">Expiring Soon</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Location / Account</th><th>My Role</th><th>Window</th><th>Activity</th><th>Target</th><th>Location Status</th>
+            </tr></thead>
+            <tbody id="loc-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Group prospects -->
+    <div id="view-prospects" style="display:none;">
+      <div class="filter-bar">
+        <div class="search-input" style="flex:1; min-width:220px;">
+          <input type="text" id="p-search" placeholder="Search business or contact…">
+        </div>
+        <div class="field">
+          <label>Status</label>
+          <select id="f-pstatus"><option value="">All Statuses</option></select>
+        </div>
+        <div class="field" id="p-owner-field" style="display:none;">
+          <label>Show</label>
+          <select id="f-powner"><option value="mine">My prospects</option><option value="team">My team's prospects</option></select>
+        </div>
+      </div>
+      <div class="card">
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>Business</th><th>Point of Contact</th><th>Payment</th><th>Status</th><th id="p-agent-col" style="display:none;">Agent</th><th></th>
+            </tr></thead>
+            <tbody id="p-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edit location (LOC 01) -->
+  <div class="modal-overlay" id="loc-modal">
+    <div class="modal wide">
+      <div class="modal-header"><h3 id="loc-title">Update Location</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <p class="sub" id="loc-account"></p>
+        <div class="field-group">
+          <label for="loc-status">Location Status</label>
+          <select id="loc-status"></select>
+          <span class="hint" id="loc-status-hint"></span>
+        </div>
+        <div class="field-group">
+          <label for="loc-address">Address</label>
+          <input type="text" id="loc-address" placeholder="Street, city, FL">
+        </div>
+        <div class="form-grid">
+          <div class="field-group"><label for="loc-contact">Site Contact</label><input type="text" id="loc-contact" placeholder="Name"></div>
+          <div class="field-group"><label for="loc-phone">Contact Phone</label><input type="tel" id="loc-phone" placeholder="(954) 555-0100"></div>
+        </div>
+        <div class="field-group">
+          <label for="loc-notes">Notes</label>
+          <textarea id="loc-notes" placeholder="Lunch times, who opens the door, room setup…"></textarea>
+        </div>
+        <span class="hint">The location name, account and assignment are managed by your administrator.</span>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="loc-save">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- New / edit group prospect (GRP 01) -->
+  <div class="modal-overlay" id="p-modal">
+    <div class="modal wide">
+      <div class="modal-header"><h3 id="p-title">New Group</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field-group"><label for="p-business">Business Name</label><input type="text" id="p-business" placeholder="e.g. Gulfstream Marine Services"></div>
+          <div class="field-group"><label for="p-employees">Number of Employees</label><input type="number" id="p-employees" min="1" step="1" placeholder="e.g. 45"></div>
+          <div class="field-group"><label for="p-contact">Point of Contact</label><input type="text" id="p-contact" placeholder="Full name"></div>
+          <div class="field-group"><label for="p-ctitle">Contact Title</label><input type="text" id="p-ctitle" placeholder="e.g. HR Manager"></div>
+          <div class="field-group"><label for="p-phone">Phone Number</label><input type="tel" id="p-phone" placeholder="(305) 555-0100"></div>
+          <div class="field-group"><label for="p-email">Email</label><input type="text" id="p-email" placeholder="name@company.com"></div>
+          <div class="field-group span2"><label for="p-location">Location</label><input type="text" id="p-location" placeholder="Street address, city, FL"></div>
+          <div class="field-group">
+            <label>Payment Method</label>
+            <div class="seg-inline" id="p-payment">
+              <button type="button" data-val="Payroll" class="active">Payroll</button>
+              <button type="button" data-val="Direct Bank Draft">Direct Bank Draft</button>
+            </div>
+          </div>
+          <div class="field-group"><label for="p-status">Status</label><select id="p-status"></select></div>
+          <div class="field-group span2"><label for="p-notes">Notes</label><textarea id="p-notes" placeholder="Prospecting notes and relevant details"></textarea></div>
+        </div>
+        <span class="hint">Required: business name, point of contact, and a phone number or email.</span>
+        <p class="field-error" id="p-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="p-save">Save Group</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('agent-locations.html');
+    const user = Pulse.getCurrentUser();
+    const D = Pulse.data;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    // ---------- Assigned locations ----------
+    const LOC_STATUS_BADGE = { 'Scheduled': 'badge-green', 'Contacted': 'badge-blue', 'Follow Up': 'badge-amber', 'No Vendor': 'badge-red', 'Not Started': 'badge-gray' };
+    const LOC_STATUS_HINT = {
+      'Not Started': 'You haven\'t reached out to this location yet.',
+      'Contacted': 'You\'ve reached the site contact but nothing is booked.',
+      'Scheduled': 'An enrollment or meeting date is booked.',
+      'Follow Up': 'Waiting on the site, or you need to check back.',
+      'No Vendor': 'The site has no payroll deduction / benefits vendor set up, so enrollment can\'t go ahead yet.',
+    };
+    document.getElementById('f-locstatus').innerHTML += D.LOCATION_STATUSES.map(s => `<option>${s}</option>`).join('');
+    document.getElementById('loc-status').innerHTML = D.LOCATION_STATUSES.map(s => `<option>${s}</option>`).join('');
+
+    function buildRows() {
+      return D.locations.filter(l => Pulse.isAssignedTo(l, user.id)).map(loc => {
+        const acc = D.accounts.find(a => a.id === loc.accountId);
+        const entries = D.activityEntries.filter(e => e.locationId === loc.id && e.agentId === user.id);
+        const lastVisit = entries.reduce((max, e) => (!max || e.date > max) ? e.date : max, null);
+        const ap = entries.reduce((s, e) => s + (e.status === 'Enrolled' ? e.totalAP : 0), 0);
+        const daysLeft = Pulse.daysUntil(loc.assignmentEnd);
+        let statusKey;
+        if (daysLeft < 0) statusKey = 'ended';
+        else if (!entries.length) statusKey = 'not-worked';
+        else if (daysLeft <= 4) statusKey = 'expiring';
+        else statusKey = 'worked';
+        return { loc, acc, entries, lastVisit, ap, daysLeft, statusKey };
+      });
+    }
+    const activityBadge = {
+      'not-worked': '<span class="badge badge-red">Not Worked</span>',
+      'expiring': '<span class="badge badge-amber">Expiring Soon</span>',
+      'worked': '<span class="badge badge-green">Worked</span>',
+      'ended': '<span class="badge badge-gray">Window Ended</span>',
+    };
+    function roleCell(loc) {
+      const primary = Pulse.assignmentRole(loc, user.id) === 'primary';
+      const otherId = primary ? loc.secondaryAgentId : loc.assignedAgentId;
+      const other = otherId && D.users.find(u => u.id === otherId);
+      return `<span class="badge ${primary ? 'badge-blue' : 'badge-gray'}">${primary ? 'Primary' : 'Secondary'}</span>` +
+        (other ? `<div class="muted" style="font-size:12px; margin-top:4px; white-space:nowrap;">with ${esc(other.name)}</div>` : '');
+    }
+
+    let statusFilter = 'all', query = '';
+    function renderLocations() {
+      const rows = buildRows();
+      document.getElementById('count-locations').textContent = '(' + rows.length + ')';
+      const ls = document.getElementById('f-locstatus').value;
+      const filtered = rows.filter(r => {
+        if (statusFilter !== 'all' && r.statusKey !== statusFilter) return false;
+        if (ls && r.loc.locationStatus !== ls) return false;
+        if (query && !(r.loc.name.toLowerCase().includes(query) || r.acc.name.toLowerCase().includes(query))) return false;
+        return true;
+      }).sort((a, b) => a.daysLeft - b.daysLeft);
+
+      document.getElementById('loc-rows').innerHTML = filtered.length ? filtered.map(r => `
+        <tr>
+          <td><strong>${esc(r.loc.name)}</strong><div class="muted" style="font-size:12.5px;">${esc(r.acc.name)}</div>
+            ${r.loc.address ? `<div class="loc-addr">${esc(r.loc.address)} · <a href="${Pulse.mapsUrl(r.loc.address)}" target="_blank" rel="noopener">Directions ↗</a></div>` : ''}</td>
+          <td>${roleCell(r.loc)}</td>
+          <td class="mono muted" style="font-size:12.5px;">${Pulse.fmtDate(r.loc.assignmentStart)} –<br>${Pulse.fmtDate(r.loc.assignmentEnd)}</td>
+          <td style="font-size:12.5px;">${activityBadge[r.statusKey]}
+            <div class="muted" style="margin-top:4px;">${r.entries.length} seen · ${r.ap ? Pulse.fmtCurrency(r.ap) : '$0'} AP</div>
+            <div class="faint">Last visit: ${r.lastVisit ? Pulse.fmtDate(r.lastVisit) : 'never'}</div></td>
+          <td>${Pulse.renderTargetCell(r.loc)}</td>
+          <td><div class="status-cell"><span class="badge ${LOC_STATUS_BADGE[r.loc.locationStatus] || 'badge-gray'}">${esc(r.loc.locationStatus || 'Not Started')}</span>
+            <button class="btn btn-secondary btn-sm" data-edit-loc="${r.loc.id}">Update</button></div></td>
+        </tr>`).join('') : `<tr><td colspan="6" class="empty-state">No locations match your filters.</td></tr>`;
+      document.querySelectorAll('[data-edit-loc]').forEach(b => b.addEventListener('click', () => openLocModal(b.dataset.editLoc)));
+    }
+
+    let editingLoc = null;
+    function openLocModal(id) {
+      const loc = D.locations.find(l => l.id === id);
+      const acc = D.accounts.find(a => a.id === loc.accountId);
+      editingLoc = loc;
+      document.getElementById('loc-title').textContent = loc.name;
+      document.getElementById('loc-account').textContent = acc.name + ' · ' + loc.region;
+      document.getElementById('loc-status').value = loc.locationStatus || 'Not Started';
+      document.getElementById('loc-address').value = loc.address || '';
+      document.getElementById('loc-contact').value = loc.contactName || '';
+      document.getElementById('loc-phone').value = loc.contactPhone || '';
+      document.getElementById('loc-notes').value = loc.locationNotes || '';
+      syncLocHint();
+      document.getElementById('loc-modal').classList.add('open');
+    }
+    function syncLocHint() { document.getElementById('loc-status-hint').textContent = LOC_STATUS_HINT[document.getElementById('loc-status').value] || ''; }
+    document.getElementById('loc-status').addEventListener('change', syncLocHint);
+    document.getElementById('loc-save').addEventListener('click', () => {
+      Pulse.saveLocationEdit(editingLoc.id, {
+        locationStatus: document.getElementById('loc-status').value,
+        address: document.getElementById('loc-address').value.trim(),
+        contactName: document.getElementById('loc-contact').value.trim(),
+        contactPhone: document.getElementById('loc-phone').value.trim(),
+        locationNotes: document.getElementById('loc-notes').value.trim(),
+      });
+      document.getElementById('loc-modal').classList.remove('open');
+      renderLocations();
+      showToast(editingLoc.name + ' — ' + editingLoc.locationStatus);
+    });
+
+    // ---------- Group prospects ----------
+    const P_BADGE = { 'Appointment Set': 'badge-blue', 'Enrollment Scheduled': 'badge-purple', 'Enrollment Completed': 'badge-green', 'Appointment Follow-up': 'badge-amber', 'Contacted': 'badge-gray' };
+    document.getElementById('f-pstatus').innerHTML += D.PROSPECT_STATUSES.map(s => `<option>${s}</option>`).join('');
+    document.getElementById('p-status').innerHTML = D.PROSPECT_STATUSES.map(s => `<option>${s}</option>`).join('');
+    const isLeader = user.role === 'team_leader';
+    if (isLeader) {
+      document.getElementById('p-owner-field').style.display = '';
+    }
+    let pQuery = '';
+    function visibleProspects() {
+      const teamView = isLeader && document.getElementById('f-powner').value === 'team';
+      return Pulse.prospects.all().filter(p => {
+        if (teamView) { const owner = D.users.find(u => u.id === p.agentId); return owner && owner.teamId === user.teamId; }
+        return p.agentId === user.id;
+      });
+    }
+    function renderProspects() {
+      const all = visibleProspects();
+      document.getElementById('count-prospects').textContent = '(' + Pulse.prospects.all().filter(p => p.agentId === user.id).length + ')';
+      const teamView = isLeader && document.getElementById('f-powner').value === 'team';
+      document.getElementById('p-agent-col').style.display = teamView ? '' : 'none';
+      const st = document.getElementById('f-pstatus').value;
+      const rows = all.filter(p => (!st || p.status === st) &&
+        (!pQuery || p.business.toLowerCase().includes(pQuery) || (p.contactName || '').toLowerCase().includes(pQuery)))
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      document.getElementById('p-rows').innerHTML = rows.length ? rows.map(p => {
+        const owner = D.users.find(u => u.id === p.agentId);
+        const mine = p.agentId === user.id;
+        return `<tr>
+          <td><strong>${esc(p.business)}</strong>
+            <div class="muted" style="font-size:12.5px;">${p.employees ? p.employees + ' employees' : 'Employees not set'}${p.location ? ' · ' + esc(p.location) : ''}</div>
+            ${p.notes ? `<div class="faint" style="font-size:12px; margin-top:2px;">${esc(p.notes)}</div>` : ''}</td>
+          <td style="font-size:13px;">${esc(p.contactName)}${p.contactTitle ? `<span class="muted"> · ${esc(p.contactTitle)}</span>` : ''}
+            <div class="muted" style="font-size:12px;">${[p.phone, p.email].filter(Boolean).map(esc).join(' · ')}</div></td>
+          <td style="font-size:12.5px;">${esc(p.paymentMethod)}</td>
+          <td><span class="badge ${P_BADGE[p.status] || 'badge-gray'}">${esc(p.status)}</span>
+            <div class="faint" style="font-size:11.5px; margin-top:4px;">Updated ${p.updatedAt ? Pulse.fmtDate(p.updatedAt) : '—'}</div></td>
+          <td class="muted" style="${teamView ? '' : 'display:none;'}">${esc(owner ? owner.name : '—')}</td>
+          <td>${mine ? `<button class="btn btn-secondary btn-sm" data-edit-p="${p.id}">Edit</button>` : ''}</td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6" class="empty-state">${all.length ? 'No groups match your filters.' : 'No group prospects yet. Use “+ New Group” to add a business you\'re prospecting.'}</td></tr>`;
+      document.querySelectorAll('[data-edit-p]').forEach(b => b.addEventListener('click', () => openProspect(Pulse.prospects.all().find(p => p.id === b.dataset.editP))));
+    }
+
+    let editingP = null;
+    const pay = document.getElementById('p-payment');
+    pay.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      pay.querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b));
+    }));
+    function openProspect(p) {
+      editingP = p || null;
+      document.getElementById('p-title').textContent = p ? 'Edit Group' : 'New Group';
+      const v = (id, val) => { document.getElementById(id).value = val == null ? '' : val; };
+      v('p-business', p && p.business); v('p-employees', p && p.employees); v('p-contact', p && p.contactName); v('p-ctitle', p && p.contactTitle);
+      v('p-phone', p && p.phone); v('p-email', p && p.email); v('p-location', p && p.location); v('p-notes', p && p.notes);
+      v('p-status', p ? p.status : D.PROSPECT_STATUSES[4]);
+      const method = p ? p.paymentMethod : 'Payroll';
+      pay.querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.val === method));
+      document.getElementById('p-error').style.display = 'none';
+      document.getElementById('p-modal').classList.add('open');
+      document.getElementById('p-business').focus();
+    }
+    document.getElementById('new-group-btn').addEventListener('click', () => openProspect(null));
+    document.getElementById('p-save').addEventListener('click', () => {
+      const g = id => document.getElementById(id).value.trim();
+      const err = document.getElementById('p-error');
+      const fail = m => { err.textContent = m; err.style.display = ''; };
+      if (!g('p-business')) return fail('Enter the business name.');
+      if (!g('p-contact')) return fail('Enter the point of contact.');
+      if (!g('p-phone') && !g('p-email')) return fail('Enter a phone number or an email address.');
+      if (g('p-email') && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(g('p-email'))) return fail('That email address doesn\'t look right.');
+      const emp = g('p-employees');
+      if (emp && (!/^\d+$/.test(emp) || Number(emp) < 1)) return fail('Number of employees must be a whole number.');
+      const p = Object.assign({}, editingP || { id: 'p_' + Date.now().toString(36), agentId: user.id }, {
+        business: g('p-business'), employees: emp ? Number(emp) : null, contactName: g('p-contact'), contactTitle: g('p-ctitle'),
+        phone: g('p-phone'), email: g('p-email'), location: g('p-location'), notes: g('p-notes'),
+        paymentMethod: pay.querySelector('button.active').dataset.val, status: document.getElementById('p-status').value,
+      });
+      Pulse.prospects.save(p);
+      document.getElementById('p-modal').classList.remove('open');
+      switchView('prospects');
+      showToast((editingP ? 'Updated ' : 'Added ') + p.business);
+    });
+
+    // ---------- wiring ----------
+    function switchView(v) {
+      document.querySelectorAll('#view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      document.getElementById('view-locations').style.display = v === 'locations' ? '' : 'none';
+      document.getElementById('view-prospects').style.display = v === 'prospects' ? '' : 'none';
+      renderLocations(); renderProspects();
+    }
+    document.querySelectorAll('#view-tabs button').forEach(b => b.addEventListener('click', () => switchView(b.dataset.view)));
+    document.getElementById('search').addEventListener('input', e => { query = e.target.value.toLowerCase(); renderLocations(); });
+    document.getElementById('f-locstatus').addEventListener('change', renderLocations);
+    document.querySelectorAll('#status-filter button').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#status-filter button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      statusFilter = btn.dataset.val;
+      renderLocations();
+    }));
+    document.getElementById('p-search').addEventListener('input', e => { pQuery = e.target.value.toLowerCase(); renderProspects(); });
+    document.getElementById('f-pstatus').addEventListener('change', renderProspects);
+    document.getElementById('f-powner').addEventListener('change', renderProspects);
+    document.querySelectorAll('.modal-overlay').forEach(ov => {
+      ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+      ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => ov.classList.remove('open')));
+    });
+
+    switchView(new URLSearchParams(location.search).get('view') === 'prospects' ? 'prospects' : 'locations');
+  </script>
+</body>
+</html>

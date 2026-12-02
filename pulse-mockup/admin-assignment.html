@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Location Assignment — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Location Assignment</h1>
+        <p class="sub">Assign accounts and locations to agents. Replaces the shared spreadsheet — agents only see what's assigned to them.</p>
+      </div>
+      <button class="btn btn-primary" id="bulk-assign-btn">+ Assign Locations</button>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:220px;">
+        <input type="text" id="search" placeholder="Search location or account...">
+      </div>
+      <div class="field">
+        <label>Region</label>
+        <select id="f-region"><option value="">All Regions</option></select>
+      </div>
+      <div class="field">
+        <label>Agent</label>
+        <select id="f-agent"><option value="">All Agents</option></select>
+      </div>
+      <div class="pill-tabs" id="status-filter" style="margin:0;">
+        <button data-val="all" class="active">All</button>
+        <button data-val="unassigned">Unassigned</button>
+        <button data-val="not-worked">Unworked</button>
+        <button data-val="expiring">Expiring Soon</button>
+        <button data-val="disabled">Disabled</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th><input type="checkbox" id="select-all"></th>
+            <th>Location / Account</th><th>Assigned Agents</th>
+            <th>Window / Last Visit</th><th>Target</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody id="loc-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="assign-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Assign Location</h3>
+        <button class="close-x" id="modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label id="modal-loc-label">Location(s)</label>
+          <div id="modal-loc-list" class="faint" style="font-size:13px;"></div>
+        </div>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Primary Agent</label>
+            <select id="modal-agent"></select>
+          </div>
+          <div class="field-group">
+            <label>Secondary Agent <span class="hint">(optional)</span></label>
+            <select id="modal-agent-2"></select>
+          </div>
+        </div>
+        <p class="hint" id="modal-agent-hint">Both agents see this location and can log activity there. The primary agent owns it; both count toward its target.</p>
+        <p class="field-error" id="modal-agent-error" style="display:none;"></p>
+        <div class="form-grid">
+          <div class="field-group">
+            <label>Start Date</label>
+            <input type="date" id="modal-start">
+          </div>
+          <div class="field-group">
+            <label>End Date</label>
+            <input type="date" id="modal-end">
+          </div>
+        </div>
+        <p class="hint">Default assignment period is 3 weeks — adjust as needed for this location or campaign.</p>
+        <div class="form-grid" style="margin-top:16px;">
+          <div class="field-group">
+            <label>Target AP ($)</label>
+            <input type="number" id="modal-target-ap" min="1" step="1" placeholder="e.g. 8000">
+          </div>
+          <div class="field-group">
+            <label>Target Enrollments</label>
+            <input type="number" id="modal-target-enroll" min="1" step="1" placeholder="e.g. 12">
+          </div>
+        </div>
+        <p class="hint" id="modal-target-hint">Optional. Agent's progress toward this target shows on Location Assignment and on their My Locations page.</p>
+        <p class="field-error" id="modal-target-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" id="modal-cancel">Cancel</button>
+        <button class="btn btn-primary" id="modal-confirm">Confirm Assignment</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-assignment.html');
+    const D = Pulse.data;
+
+    function threeWeeksFromNow(start) {
+      const d = new Date(start); d.setDate(d.getDate() + 21); return d.toISOString().slice(0,10);
+    }
+
+    function rowsData() {
+      return D.locations.map(loc => {
+        const acc = D.accounts.find(a => a.id === loc.accountId);
+        const agent = loc.assignedAgentId ? D.users.find(u => u.id === loc.assignedAgentId) : null;
+        const entries = agent ? D.activityEntries.filter(e => e.locationId === loc.id && Pulse.isAssignedTo(loc, e.agentId)) : [];
+        const lastVisit = entries.reduce((max, e) => (!max || e.date > max) ? e.date : max, null);
+        const daysLeft = loc.assignmentEnd ? Pulse.daysUntil(loc.assignmentEnd) : null;
+        let statusKey;
+        if (loc.status === 'disabled') statusKey = 'disabled';
+        else if (!agent) statusKey = 'unassigned';
+        else if (daysLeft < 0) statusKey = 'ended';
+        else if (!entries.length) statusKey = 'not-worked';
+        else if (daysLeft <= 4) statusKey = 'expiring';
+        else statusKey = 'worked';
+        return { loc, acc, agent, lastVisit, daysLeft, statusKey };
+      });
+    }
+    let allRows = rowsData();
+
+    const regionSel = document.getElementById('f-region');
+    const agentSel = document.getElementById('f-agent');
+    regionSel.innerHTML += Pulse.regionOptions();
+    D.users.filter(u => u.role === 'agent' || u.role === 'team_leader').forEach(u => agentSel.innerHTML += `<option value="${u.id}">${u.name}</option>`);
+
+    const modalAgentSel = document.getElementById('modal-agent');
+    const modalAgent2Sel = document.getElementById('modal-agent-2');
+    const agentOptions = D.users.filter(u => (u.role === 'agent' || u.role === 'team_leader') && u.status === 'active')
+      .sort((a,b)=>a.name.localeCompare(b.name)).map(u => `<option value="${u.id}">${u.name} — ${u.region}</option>`).join('');
+    modalAgentSel.innerHTML = agentOptions;
+    modalAgent2Sel.innerHTML = '<option value="">— None —</option>' + agentOptions;
+    // The same person can't be both primary and secondary: hide the primary from the secondary list.
+    function syncSecondaryOptions() {
+      [...modalAgent2Sel.options].forEach(o => { o.hidden = o.disabled = !!o.value && o.value === modalAgentSel.value; });
+      if (modalAgent2Sel.value && modalAgent2Sel.value === modalAgentSel.value) modalAgent2Sel.value = '';
+    }
+    modalAgentSel.addEventListener('change', syncSecondaryOptions);
+
+    const badgeMap = {
+      'unassigned': '<span class="badge badge-red">Unassigned</span>',
+      'not-worked': '<span class="badge badge-amber">Unworked</span>',
+      'expiring': '<span class="badge badge-amber">Expiring Soon</span>',
+      'worked': '<span class="badge badge-green">Active — Worked</span>',
+      'ended': '<span class="badge badge-gray">Window Ended</span>',
+      'disabled': '<span class="badge badge-gray">Disabled</span>',
+    };
+
+    let statusFilter = 'all', query = '', pendingAssignIds = [];
+
+    function renderSummary() {
+      const total = allRows.length;
+      const unassigned = allRows.filter(r => r.statusKey === 'unassigned').length;
+      const unworked = allRows.filter(r => r.statusKey === 'not-worked').length;
+      const expiring = allRows.filter(r => r.statusKey === 'expiring').length;
+      const cards = [
+        { label: 'Total Locations', value: Pulse.fmtNumber(total) },
+        { label: 'Unassigned', value: Pulse.fmtNumber(unassigned) },
+        { label: 'Unworked (in-window)', value: Pulse.fmtNumber(unworked) },
+        { label: 'Expiring Soon (≤4 days)', value: Pulse.fmtNumber(expiring) },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      const filtered = allRows.filter(r => {
+        if (statusFilter !== 'all' && r.statusKey !== statusFilter) return false;
+        if (regionSel.value && r.loc.region !== regionSel.value) return false;
+        if (agentSel.value && !Pulse.isAssignedTo(r.loc, agentSel.value)) return false;
+        if (query && !(r.loc.name.toLowerCase().includes(query) || r.acc.name.toLowerCase().includes(query))) return false;
+        return true;
+      });
+      document.getElementById('loc-rows').innerHTML = filtered.length ? filtered.map(r => `
+        <tr data-loc-id="${r.loc.id}">
+          <td><input type="checkbox" class="row-check" value="${r.loc.id}" ${r.statusKey === 'disabled' ? 'disabled' : ''}></td>
+          <td><strong>${r.loc.name}</strong><div class="muted" style="font-size:12.5px;">${r.loc.name.startsWith(r.acc.name) ? '' : r.acc.name + ' · '}${r.loc.region}</div></td>
+          <td>${Pulse.renderAgentsCell(r.loc)}</td>
+          <td class="mono muted" style="white-space:nowrap; font-size:12.5px;">${r.loc.assignmentStart ? Pulse.fmtDate(r.loc.assignmentStart) + ' –<br>' + Pulse.fmtDate(r.loc.assignmentEnd) : '—'}
+            <div class="faint" style="margin-top:3px;">Last visit: ${r.lastVisit ? Pulse.fmtDate(r.lastVisit) : 'never'}</div></td>
+          <td>${r.agent ? Pulse.renderTargetCell(r.loc) : '<span class="faint">—</span>'}</td>
+          <td>${badgeMap[r.statusKey]}</td>
+          <td>${r.statusKey === 'disabled' ? '<span class="faint" style="font-size:12px;">Enable in Locations</span>' : `<button class="btn btn-secondary btn-sm assign-one" data-id="${r.loc.id}">${r.agent ? 'Reassign' : 'Assign'}</button>`}</td>
+        </tr>`).join('') : `<tr><td colspan="7" class="empty-state">No locations match your filters.</td></tr>`;
+
+      document.querySelectorAll('.assign-one').forEach(btn => btn.addEventListener('click', () => openModal([btn.dataset.id])));
+      renderSummary();
+    }
+
+    document.getElementById('search').addEventListener('input', (e) => { query = e.target.value.toLowerCase(); render(); });
+    [regionSel, agentSel].forEach(sel => sel.addEventListener('change', render));
+    document.querySelectorAll('#status-filter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#status-filter button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        statusFilter = btn.dataset.val;
+        render();
+      });
+    });
+    document.getElementById('select-all').addEventListener('change', (e) => {
+      document.querySelectorAll('.row-check').forEach(c => c.checked = e.target.checked);
+    });
+
+    // Modal
+    const modal = document.getElementById('assign-modal');
+    function openModal(locIds) {
+      pendingAssignIds = locIds;
+      const names = locIds.map(id => D.locations.find(l => l.id === id).name);
+      document.getElementById('modal-title').textContent = locIds.length > 1 ? `Assign ${locIds.length} Locations` : 'Assign Location';
+      document.getElementById('modal-loc-list').textContent = names.join(', ');
+      const today = new Date().toISOString().slice(0,10);
+      document.getElementById('modal-start').value = today;
+      document.getElementById('modal-end').value = threeWeeksFromNow(today);
+      // Reassigning a single location prefills its current target; bulk assign starts blank and leaves existing targets alone if left blank.
+      const single = locIds.length === 1 ? D.locations.find(l => l.id === locIds[0]) : null;
+      const isActiveAgent = id => !!id && [...modalAgentSel.options].some(o => o.value === id);
+      if (single && isActiveAgent(single.assignedAgentId)) modalAgentSel.value = single.assignedAgentId;
+      else modalAgentSel.selectedIndex = 0;
+      modalAgent2Sel.value = single && isActiveAgent(single.secondaryAgentId) ? single.secondaryAgentId : '';
+      syncSecondaryOptions();
+      document.getElementById('modal-agent-hint').textContent = single
+        ? 'Both agents see this location and can log activity there. The primary agent owns it; both count toward its target.'
+        : `Applies to each of the ${locIds.length} selected locations. Choosing "None" removes any existing secondary agent.`;
+      document.getElementById('modal-agent-error').style.display = 'none';
+      document.getElementById('modal-target-ap').value = single && single.targetAP ? single.targetAP : '';
+      document.getElementById('modal-target-enroll').value = single && single.targetEnrollments ? single.targetEnrollments : '';
+      document.getElementById('modal-target-hint').textContent = single
+        ? "Optional. Agent's progress toward this target shows on Location Assignment and on their My Locations page."
+        : `Optional. Applies to each of the ${locIds.length} selected locations. Leave blank to keep each location's current target.`;
+      document.getElementById('modal-target-error').style.display = 'none';
+      modal.classList.add('open');
+    }
+    function closeModal() { modal.classList.remove('open'); }
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    document.getElementById('modal-cancel').addEventListener('click', closeModal);
+    document.getElementById('modal-start').addEventListener('change', (e) => {
+      document.getElementById('modal-end').value = threeWeeksFromNow(e.target.value);
+    });
+    document.getElementById('bulk-assign-btn').addEventListener('click', () => {
+      const checked = [...document.querySelectorAll('.row-check:checked')].map(c => c.value);
+      if (!checked.length) { showToast('Select one or more locations first, or use Assign on a row.'); return; }
+      openModal(checked);
+    });
+    document.getElementById('modal-confirm').addEventListener('click', () => {
+      const agentId = modalAgentSel.value;
+      const secondaryId = modalAgent2Sel.value || null;
+      const agentErrEl = document.getElementById('modal-agent-error');
+      if (secondaryId && secondaryId === agentId) {
+        agentErrEl.textContent = 'Primary and secondary agent must be different people.';
+        agentErrEl.style.display = ''; return;
+      }
+      agentErrEl.style.display = 'none';
+      const start = document.getElementById('modal-start').value;
+      const end = document.getElementById('modal-end').value;
+      const apRaw = document.getElementById('modal-target-ap').value.trim();
+      const enrollRaw = document.getElementById('modal-target-enroll').value.trim();
+      const targetAP = apRaw === '' ? null : Number(apRaw);
+      const targetEnrollments = enrollRaw === '' ? null : Number(enrollRaw);
+      const errEl = document.getElementById('modal-target-error');
+      const problems = [];
+      if (targetAP !== null && !(targetAP > 0)) problems.push('Target AP must be greater than $0.');
+      if (targetEnrollments !== null && !(targetEnrollments > 0 && Number.isInteger(targetEnrollments))) problems.push('Target Enrollments must be a whole number greater than 0.');
+      if (problems.length) { errEl.textContent = problems.join(' '); errEl.style.display = ''; return; }
+      errEl.style.display = 'none';
+      const isBulk = pendingAssignIds.length > 1;
+      pendingAssignIds.forEach(id => {
+        const loc = D.locations.find(l => l.id === id);
+        loc.assignedAgentId = agentId;
+        loc.secondaryAgentId = secondaryId;
+        loc.assignmentStart = start;
+        loc.assignmentEnd = end;
+        // Single assign: blank clears the target. Bulk assign: blank keeps each location's existing target.
+        if (!isBulk || targetAP !== null) loc.targetAP = targetAP;
+        if (!isBulk || targetEnrollments !== null) loc.targetEnrollments = targetEnrollments;
+      });
+      allRows = rowsData();
+      closeModal();
+      render();
+      showToast(pendingAssignIds.length > 1 ? `${pendingAssignIds.length} locations assigned` : 'Location assigned');
+    });
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    render();
+  </script>
+</body>
+</html>

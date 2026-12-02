@@ -1,0 +1,17 @@
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.venv/
+
+# Customer data stays out of git: the source spreadsheets and the SQL generated from them
+# (database/scripts/generate_customer_dml.py rebuilds the SQL from the spreadsheets).
+*.xlsx
+~$*.xlsx
+database/dml/02_customer_data.sql
+
+# Local tooling
+.claude/settings.local.json
+*.log

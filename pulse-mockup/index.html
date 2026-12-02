@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PULSE · JM Benefits</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main class="login-split">
+    <section class="login-hero">
+      <div class="login-brand">
+        <span class="brand-mark" id="brand-mark"></span>
+        <span class="brand-words"><small>BENEFITS</small><strong>PULSE</strong></span>
+      </div>
+      <h2 class="login-headline">
+        <span>Strategic</span>
+        <span>Benefits.</span>
+        <span class="accent">Elite</span>
+        <span class="accent">Enrollment.</span>
+      </h2>
+      <p class="login-pitch">PULSE is the JM Benefits field platform: log employee meetings in seconds, see your production live, and keep every location on track.</p>
+      <div class="login-tagline">Performance &amp; Location Sales / Engagement</div>
+    </section>
+
+    <section class="login-panel">
+      <button type="button" class="theme-toggle" id="theme-toggle"></button>
+      <div class="login-form-wrap">
+        <div class="login-eyebrow">Agent Login</div>
+        <h1>Sign in to PULSE</h1>
+        <p class="sub">Use your JM Benefits email.</p>
+        <form class="login-form" id="login-form" novalidate>
+          <div class="login-field">
+            <label for="login-email">Email</label>
+            <input type="text" id="login-email" autocomplete="username" placeholder="first.last@jmbenefits.com">
+          </div>
+          <div class="login-field">
+            <label for="login-password">Password</label>
+            <input type="password" id="login-password" autocomplete="current-password">
+          </div>
+          <div class="login-error" id="login-error" role="alert"></div>
+          <button type="submit" class="btn btn-primary btn-login">Sign In</button>
+        </form>
+
+        <div class="login-demo">
+          <div class="login-demo-title">Demo accounts · Password <span id="demo-password"></span></div>
+          <div class="login-demo-btns" id="demo-btns"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    document.getElementById('brand-mark').innerHTML = Pulse.BRAND_MARK;
+
+    const toggle = document.getElementById('theme-toggle');
+    function renderToggle() {
+      const dark = Pulse.getTheme() === 'dark';
+      toggle.textContent = dark ? 'Light mode' : 'Dark mode';
+      toggle.title = 'Switch to ' + (dark ? 'light' : 'dark') + ' mode';
+    }
+    toggle.addEventListener('click', () => {
+      Pulse.setTheme(Pulse.getTheme() === 'dark' ? 'light' : 'dark');
+      renderToggle();
+    });
+    renderToggle();
+
+    const form = document.getElementById('login-form');
+    const emailEl = document.getElementById('login-email');
+    const pwEl = document.getElementById('login-password');
+    const errorEl = document.getElementById('login-error');
+    const defaultPw = Pulse.getDefaultPassword();
+    document.getElementById('demo-password').textContent = defaultPw;
+
+    const demos = [
+      { label: 'Admin', user: Pulse.DEMO_USERS.admin },
+      { label: 'Team Leader', user: Pulse.DEMO_USERS.team_leader },
+      { label: 'Agent', user: Pulse.DEMO_USERS.agent },
+    ];
+    const mount = document.getElementById('demo-btns');
+    mount.innerHTML = demos.map((d, i) =>
+      `<button type="button" class="login-demo-btn" data-i="${i}" title="${d.user.name} · ${d.user.email}">${d.label}</button>`).join('');
+    mount.querySelectorAll('.login-demo-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const u = demos[btn.dataset.i].user;
+        emailEl.value = u.email;
+        pwEl.value = defaultPw;
+        form.requestSubmit();
+      });
+    });
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = Pulse.findUserByEmail(emailEl.value);
+      if (!user || !Pulse.checkPassword(user.id, pwEl.value)) {
+        errorEl.textContent = 'That email and password don’t match an active PULSE account.';
+        return;
+      }
+      errorEl.textContent = '';
+      Pulse.setCurrentUser(user.id);
+      window.location.href = Pulse.homeFor(user);
+    });
+  </script>
+</body>
+</html>

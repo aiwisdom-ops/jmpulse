@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regions — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Regions</h1>
+        <p class="sub">The regions PULSE works in. Every region dropdown in the system (teams, accounts, filters, imports) uses this list.</p>
+      </div>
+      <button class="btn btn-primary" id="add-region-btn">+ Add Region</button>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:220px;">
+        <input type="text" id="search" placeholder="Search code or name…">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Code</th><th>Region Name</th><th>Teams</th><th>Accounts</th><th>Locations</th><th></th>
+          </tr></thead>
+          <tbody id="region-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Region -->
+  <div class="modal-overlay" id="region-modal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header"><h3 id="r-title">Add Region</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="r-code">Region Code</label>
+          <input type="text" id="r-code" placeholder="e.g. HIL" maxlength="10" style="text-transform:uppercase;">
+          <span class="hint">Short unique code, letters and numbers only (up to 10).</span>
+        </div>
+        <div class="field-group">
+          <label for="r-name">Region Name</label>
+          <input type="text" id="r-name" placeholder="e.g. Hillsborough">
+          <span class="hint" id="r-name-hint"></span>
+        </div>
+        <p class="field-error" id="r-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="r-save">Add Region</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm delete -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header"><h3 id="confirm-title">Confirm</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok">Delete Region</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-regions.html');
+    const D = Pulse.data;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let query = '';
+
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function renderSummary() {
+      const used = D.regions.filter(r => { const u = Pulse.regionUsage(r.name); return u.teams || u.accounts || u.locations; }).length;
+      const cards = [
+        { label: 'Regions', value: D.regions.length },
+        { label: 'In Use', value: used },
+        { label: 'Without a Team', value: D.regions.filter(r => !Pulse.regionUsage(r.name).teams).length },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      const rows = D.regions.filter(r => !query || r.name.toLowerCase().includes(query) || r.code.toLowerCase().includes(query));
+      document.getElementById('region-rows').innerHTML = rows.length ? rows.map(r => {
+        const u = Pulse.regionUsage(r.name);
+        return `
+        <tr>
+          <td><span class="badge badge-gray mono">${esc(r.code)}</span></td>
+          <td><strong>${esc(r.name)}</strong></td>
+          <td class="mono">${u.teams}</td>
+          <td class="mono">${u.accounts}</td>
+          <td class="mono">${u.locations}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-secondary btn-sm edit-region" data-id="${r.id}">Edit</button>
+            <button class="btn btn-secondary btn-sm delete-region" data-id="${r.id}" style="margin-left:4px;">Delete</button>
+          </td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6" class="empty-state">${D.regions.length ? 'No regions match your search.' : 'No regions yet. Add your first region.'}</td></tr>`;
+
+      document.querySelectorAll('.edit-region').forEach(b => b.addEventListener('click', () => openModal(D.regions.find(r => r.id === b.dataset.id))));
+      document.querySelectorAll('.delete-region').forEach(b => b.addEventListener('click', () => deleteRegion(D.regions.find(r => r.id === b.dataset.id))));
+      renderSummary();
+    }
+
+    // ---- Add / Edit ----
+    const modal = document.getElementById('region-modal');
+    const codeEl = document.getElementById('r-code');
+    const nameEl = document.getElementById('r-name');
+    let editing = null;
+
+    function syncNameHint() {
+      let hint = '';
+      if (editing && nameEl.value.trim() && nameEl.value.trim() !== editing.name) {
+        const u = Pulse.regionUsage(editing.name);
+        const parts = [];
+        if (u.teams) parts.push(`${u.teams} team${u.teams === 1 ? '' : 's'}`);
+        if (u.accounts) parts.push(`${u.accounts} account${u.accounts === 1 ? '' : 's'}`);
+        if (u.locations) parts.push(`${u.locations} location${u.locations === 1 ? '' : 's'}`);
+        if (parts.length) hint = `The new name will show on ${parts.join(', ')} in this region.`;
+      }
+      document.getElementById('r-name-hint').textContent = hint;
+    }
+    nameEl.addEventListener('input', syncNameHint);
+
+    function openModal(r) {
+      editing = r || null;
+      document.getElementById('r-title').textContent = r ? 'Edit Region' : 'Add Region';
+      document.getElementById('r-save').textContent = r ? 'Save Changes' : 'Add Region';
+      codeEl.value = r ? r.code : '';
+      nameEl.value = r ? r.name : '';
+      document.getElementById('r-error').style.display = 'none';
+      syncNameHint();
+      modal.classList.add('open');
+      codeEl.focus();
+    }
+    document.getElementById('add-region-btn').addEventListener('click', () => openModal(null));
+
+    document.getElementById('r-save').addEventListener('click', () => {
+      const code = codeEl.value.trim().toUpperCase();
+      const name = nameEl.value.trim().replace(/\s+/g, ' ');
+      const err = document.getElementById('r-error');
+      const fail = msg => { err.textContent = msg; err.style.display = ''; };
+      if (!code) return fail('Enter a region code.');
+      if (!/^[A-Z0-9]{1,10}$/.test(code)) return fail('The region code can only use letters and numbers (up to 10).');
+      if (!name) return fail('Enter a region name.');
+      if (D.regions.some(r => r.code.toUpperCase() === code && r !== editing)) return fail(`Another region already uses the code ${code}.`);
+      if (D.regions.some(r => r.name.toLowerCase() === name.toLowerCase() && r !== editing)) return fail('A region with this name already exists.');
+      if (editing) {
+        const oldName = editing.name;
+        Pulse.renameRegion(oldName, name);
+        Object.assign(editing, { code, name });
+        showToast(`${name} updated`);
+      } else {
+        D.regions.push({ id: Pulse.uid('r'), code, name });
+        showToast(`${name} (${code}) added`);
+      }
+      Pulse.saveRegions();
+      modal.classList.remove('open');
+      render();
+    });
+
+    // ---- Delete ----
+    const confirmModal = document.getElementById('confirm-modal');
+    let pendingDelete = null;
+    function deleteRegion(r) {
+      const u = Pulse.regionUsage(r.name);
+      const parts = [];
+      if (u.teams) parts.push(`${u.teams} team${u.teams === 1 ? '' : 's'}`);
+      if (u.accounts) parts.push(`${u.accounts} account${u.accounts === 1 ? '' : 's'}`);
+      if (u.locations) parts.push(`${u.locations} location${u.locations === 1 ? '' : 's'}`);
+      if (parts.length) { showToast(`${r.name} is used by ${parts.join(', ')}. Move them to another region before deleting it.`); return; }
+      pendingDelete = r;
+      document.getElementById('confirm-title').textContent = `Delete ${r.name}?`;
+      document.getElementById('confirm-body').textContent = 'Nothing is assigned to this region. It will be removed from every region dropdown.';
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (!pendingDelete) return;
+      D.regions.splice(D.regions.indexOf(pendingDelete), 1);
+      Pulse.saveRegions();
+      confirmModal.classList.remove('open');
+      showToast(`${pendingDelete.name} deleted`);
+      pendingDelete = null; render();
+    });
+
+    document.querySelectorAll('.modal-overlay').forEach(ov => {
+      ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+      ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => ov.classList.remove('open')));
+    });
+    document.getElementById('search').addEventListener('input', e => { query = e.target.value.toLowerCase(); render(); });
+
+    render();
+  </script>
+</body>
+</html>

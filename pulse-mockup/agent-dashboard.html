@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Dashboard — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+<style>
+  .assign-alert { border: 1px solid var(--accent); background: var(--accent-bg); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px; }
+  .assign-alert-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .assign-alert-head .icon { width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .assign-alert-head .icon svg { width: 16px; height: 16px; }
+  .assign-alert-head strong { font-size: 14.5px; color: var(--heading); }
+  .assign-alert-head .spacer { flex: 1; }
+  .assign-alert-list { display: flex; flex-direction: column; gap: 6px; padding-left: 40px; }
+  .assign-alert-item { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 13px; }
+  .assign-alert-item .meta { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+  .work-list { display: flex; flex-direction: column; }
+  .work-row { display: grid; grid-template-columns: 140px 1fr auto; gap: 14px; align-items: center; padding: 12px 18px; border-bottom: 1px solid var(--border); }
+  .work-row:last-child { border-bottom: none; }
+  .work-date strong { display: block; font-size: 13.5px; }
+  .work-date span { font-size: 12px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  .work-main { min-width: 0; }
+  .work-main a { font-weight: 650; font-size: 13.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .work-main a:hover { color: var(--accent); }
+  .work-main .meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .week-pill { display: inline-flex; align-items: center; background: var(--accent-bg); color: var(--accent-dark); border-radius: 100px; padding: 3px 10px; font-size: 12px; font-weight: 700; margin-left: 8px; vertical-align: 3px; font-family: inherit; }
+  :root[data-theme="dark"] .week-pill { color: var(--accent); }
+  .wg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+  .wg-tile { border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; background: var(--card); }
+  .wg-tile .lbl { font-size: 11.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; color: var(--text-muted); }
+  .wg-tile .val { font-size: 22px; font-weight: 750; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .wg-tile .sub { font-size: 12px; color: var(--text-faint); margin-top: 3px; }
+  .wg-tile.hl { border-color: var(--accent); background: var(--accent-bg); }
+  .wg-goal-edit { display: flex; gap: 6px; margin-top: 6px; }
+  .wg-goal-edit input { padding: 6px 8px; font-size: 13px; }
+  .wg-basis { font-size: 12px; color: var(--text-faint); margin-top: 12px; }
+  .wg-month { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+  @media (max-width: 760px) {
+    .wg-month { grid-template-columns: 1fr; }
+    .assign-alert-list { padding-left: 0; }
+    .assign-alert-item { flex-direction: column; align-items: flex-start; }
+    .work-row { grid-template-columns: 1fr; gap: 6px; padding: 12px 16px; }
+  }
+</style>
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1><span id="greeting">Welcome back</span><span class="week-pill" id="week-pill"></span></h1>
+        <p class="sub" id="subline"></p>
+      </div>
+      <div style="display:flex; gap:10px; align-items:center;">
+        <div class="range-tabs" id="range-tabs">
+          <button data-range="today">Today</button>
+          <button data-range="week">Week</button>
+          <button data-range="month" class="active">Month</button>
+          <button data-range="year">Year</button>
+        </div>
+        <a href="activity-entry.html" class="btn btn-primary">+ Log Activity</a>
+      </div>
+    </div>
+
+    <div id="assign-alert"></div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="card" style="margin-bottom:18px;">
+      <div class="card-header">
+        <h3>My Assigned Work</h3>
+        <a href="team-calendar.html" class="btn btn-ghost btn-sm">Open calendar →</a>
+      </div>
+      <div class="work-list" id="work-list"></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-header">
+          <h3>My Assigned Locations</h3>
+          <a href="agent-locations.html" class="btn btn-ghost btn-sm">View all →</a>
+        </div>
+        <div class="table-wrap">
+          <table id="loc-table">
+            <thead><tr><th>Location</th><th>Account</th><th>Window Ends</th><th>Status</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3>Open Follow-Ups</h3>
+          <span class="count" id="fu-count"></span>
+        </div>
+        <div class="card-body" id="fu-list" style="display:flex; flex-direction:column; gap:12px; padding-top:0;"></div>
+      </div>
+    </div>
+
+    <div class="section-title" id="goal-title">Weekly Goal</div>
+    <div class="card">
+      <div class="card-body" id="goal-body"></div>
+    </div>
+
+    <div class="section-title">Recent Activity</div>
+    <div class="card">
+      <div class="table-wrap">
+        <table id="recent-table">
+          <thead><tr><th>Date</th><th>Employee</th><th>Location</th><th>Status</th><th>Carrier</th><th>AP</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('agent-dashboard.html');
+    const user = Pulse.getCurrentUser();
+    document.getElementById('greeting').textContent = 'Welcome back, ' + user.name.split(' ')[0];
+    document.getElementById('subline').textContent = (Pulse.data.teams.find(t => t.id === user.teamId) || {}).name + ' · ' + (user.region || 'All Regions');
+
+    let currentRange = 'month';
+
+    function renderKPIs() {
+      const entries = Pulse.filterEntries({ range: currentRange, agentId: user.id });
+      const k = Pulse.computeKPIs(entries);
+      const goal = Pulse.data.agentGoals[user.id] || { ap: 15000, employeesClosed: 25 };
+      const cards = [
+        { label: 'Employees Seen', value: Pulse.fmtNumber(k.seen) },
+        { label: 'Employees Closed', value: Pulse.fmtNumber(k.closed) },
+        { label: 'Closing Ratio', value: Pulse.fmtPercent(k.closingRatio) },
+        { label: 'Total AP', value: Pulse.fmtCurrency(k.totalAP), accent: true },
+        { label: 'PPI', value: Pulse.fmtCurrency(k.ppe), sub: 'Premium per interview · Target: ' + Pulse.fmtCurrency(Pulse.data.goals.companyPPI) },
+        { label: 'Referrals', value: Pulse.fmtNumber(k.referrals) },
+        { label: 'Follow-Ups', value: Pulse.fmtNumber(k.followUps) },
+      ];
+      document.getElementById('kpi-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card ${c.accent ? 'accent' : ''}">
+          <div class="kpi-label">${c.label}</div>
+          <div class="kpi-value">${c.value}</div>
+          ${c.sub ? `<div class="kpi-sub">${c.sub}</div>` : ''}
+        </div>`).join('');
+
+      // Goal progress card (uses month-to-date regardless of selected range, for a stable monthly goal read)
+      const mtdEntries = Pulse.filterEntries({ range: 'month', agentId: user.id });
+      const mtdK = Pulse.computeKPIs(mtdEntries);
+      const apPct = Math.min(1, mtdK.totalAP / goal.ap);
+      const closedPct = Math.min(1, mtdK.closed / goal.employeesClosed);
+      // GOAL 02 / GOAL 03: weekly snapshot, then the monthly goals underneath.
+      const plan = Pulse.weeklyPlan(user.id);
+      const pct = plan.goal ? Math.min(1, plan.wtd.totalAP / plan.goal) : 0;
+      const dash = v => v == null ? '—' : v;
+      document.getElementById('goal-title').textContent = 'Weekly Goal · ' + plan.weekLabel;
+      document.getElementById('goal-body').innerHTML = `
+        <div class="wg-grid">
+          <div class="wg-tile hl">
+            <div class="lbl">Weekly APV Goal</div>
+            <div class="val" id="wg-goal-val">${plan.goal ? Pulse.fmtCurrency(plan.goal) : 'Not set'}</div>
+            <div class="wg-goal-edit" id="wg-goal-edit" style="display:none;">
+              <input type="number" id="wg-goal-input" min="0" step="500" value="${plan.goal || ''}" aria-label="Weekly APV goal">
+              <button class="btn btn-primary btn-sm" id="wg-goal-save">Save</button>
+            </div>
+            <button class="btn btn-ghost btn-sm" id="wg-goal-btn" style="padding-left:0;">${plan.goal ? 'Change goal' : 'Set a goal'}</button>
+          </div>
+          <div class="wg-tile">
+            <div class="lbl">APV This Week</div>
+            <div class="val">${Pulse.fmtCurrency(plan.wtd.totalAP)}</div>
+            <div class="progress-track sm" style="margin-top:8px;"><div class="progress-fill ${pct >= 1 ? 'over' : ''}" style="width:${pct * 100}%"></div></div>
+            <div class="sub">${plan.goal ? Math.round(pct * 100) + '% of goal' : 'Set a goal to track progress'}</div>
+          </div>
+          <div class="wg-tile">
+            <div class="lbl">APV Remaining</div>
+            <div class="val">${plan.goal ? Pulse.fmtCurrency(plan.remainingAP) : '—'}</div>
+            <div class="sub">${plan.goal && !plan.remainingAP ? 'Goal met — nice work!' : 'To reach this week\'s goal'}</div>
+          </div>
+          <div class="wg-tile">
+            <div class="lbl">People to See</div>
+            <div class="val">${dash(plan.peopleToSee)}</div>
+            <div class="sub">This week · ${plan.wtd.seen} seen so far</div>
+          </div>
+          <div class="wg-tile">
+            <div class="lbl">Interviews Remaining</div>
+            <div class="val">${dash(plan.remainingInterviews)}</div>
+            <div class="sub">${!plan.scheduled.total ? 'Nothing scheduled on your calendar this week' : plan.remainingInterviews ? plan.scheduled.total + ' scheduled this week · ' + plan.scheduled.done + ' done · ≈ ' + plan.projectedEnrollments + ' enrollments at your closing ratio' : 'All ' + plan.scheduled.total + ' scheduled interviews done'}</div>
+          </div>
+          <div class="wg-tile">
+            <div class="lbl">Projected Premium Closure</div>
+            <div class="val">${plan.projectedPremium == null ? '—' : Pulse.fmtCurrency(plan.projectedPremium)}</div>
+            <div class="sub">${plan.projectedPremium == null ? '&nbsp;' : plan.projectedEnrollments + ' projected enrollment' + (plan.projectedEnrollments === 1 ? '' : 's') + ' × ' + Pulse.fmtCurrency(plan.ppi) + ' PPI'}</div>
+          </div>
+        </div>
+        <div class="wg-basis">Targets use ${plan.ppi ? 'a PPI of <strong>' + Pulse.fmtCurrency(plan.ppi) + '</strong> and a closing ratio of <strong>' + Pulse.fmtPercent(plan.closing) + '</strong> — ' + plan.basis.toLowerCase() : 'no PPI yet, so targets will appear once there is activity on your team'}. People to see = weekly APV goal ÷ PPI, rounded up. Interviews remaining = interviews scheduled on your calendar this week (enrollment sessions + follow-ups) not yet completed. Projected premium closure = projected enrollments × PPI.</div>
+        <div class="wg-month">
+          <div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+              <span class="muted">Monthly AP Goal</span>
+              <span class="mono"><strong>${Pulse.fmtCurrency(mtdK.totalAP)}</strong> / ${Pulse.fmtCurrency(goal.ap)}</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill ${apPct >= 1 ? 'over' : ''}" style="width:${apPct * 100}%"></div></div>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; margin-bottom:6px; font-size:13px;">
+              <span class="muted">Monthly Employees Closed Goal</span>
+              <span class="mono"><strong>${mtdK.closed}</strong> / ${goal.employeesClosed}</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill ${closedPct >= 1 ? 'over' : ''}" style="width:${closedPct * 100}%"></div></div>
+          </div>
+        </div>`;
+      document.getElementById('wg-goal-btn').addEventListener('click', () => {
+        document.getElementById('wg-goal-edit').style.display = 'flex';
+        document.getElementById('wg-goal-btn').style.display = 'none';
+        document.getElementById('wg-goal-input').focus();
+      });
+      document.getElementById('wg-goal-save').addEventListener('click', () => {
+        Pulse.setWeeklyGoal(user.id, parseFloat(document.getElementById('wg-goal-input').value) || 0);
+        renderKPIs();
+      });
+    }
+
+    document.querySelectorAll('#range-tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#range-tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRange = btn.dataset.range;
+        renderKPIs();
+      });
+    });
+
+    // Assigned locations
+    const myLocs = Pulse.data.locations.filter(l => Pulse.isAssignedTo(l, user.id));
+    const locRows = myLocs.slice(0, 6).map(loc => {
+      const acc = Pulse.data.accounts.find(a => a.id === loc.accountId);
+      const visited = Pulse.data.activityEntries.some(e => e.locationId === loc.id && e.agentId === user.id);
+      const daysLeft = Pulse.daysUntil(loc.assignmentEnd);
+      let statusBadge;
+      if (daysLeft < 0) statusBadge = `<span class="badge badge-gray">Window ended</span>`;
+      else if (!visited) statusBadge = `<span class="badge badge-red">Not worked</span>`;
+      else if (daysLeft <= 4) statusBadge = `<span class="badge badge-amber">Expiring soon</span>`;
+      else statusBadge = `<span class="badge badge-green">Worked</span>`;
+      const role = Pulse.assignmentRole(loc, user.id) === 'secondary' ? ' <span class="badge badge-gray">Secondary</span>' : '';
+      return `<tr><td><strong>${loc.name}</strong>${role}</td><td class="muted">${acc.name}</td><td class="mono">${Pulse.fmtDate(loc.assignmentEnd)}</td><td>${statusBadge}</td></tr>`;
+    }).join('');
+    document.querySelector('#loc-table tbody').innerHTML = locRows || `<tr><td colspan="4" class="empty-state">No locations currently assigned.</td></tr>`;
+
+    // Follow-ups
+    const myFU = Pulse.data.followUps.filter(f => f.agentId === user.id && f.status === 'Open').sort((a, b) => a.date < b.date ? 1 : -1);
+    document.getElementById('fu-count').textContent = myFU.length + ' open';
+    document.getElementById('fu-list').innerHTML = myFU.length ? myFU.slice(0, 5).map(f => `
+      <div style="display:flex; justify-content:space-between; gap:10px; padding-bottom:12px; border-bottom:1px solid #F0F2F6;">
+        <div>
+          <strong style="font-size:13.5px;">${f.employeeName}</strong>
+          <div class="muted" style="font-size:12.5px; margin-top:2px;">${f.locationName} · ${f.accountName}</div>
+          ${f.notes ? `<div class="faint" style="font-size:12px; margin-top:3px;">"${f.notes}"</div>` : ''}
+        </div>
+        <div style="text-align:right; flex-shrink:0;">
+          <div class="mono faint" style="font-size:12px;">${Pulse.fmtDate(f.date)}</div>
+          <span class="badge badge-amber" style="margin-top:4px;">Follow-Up</span>
+        </div>
+      </div>`).join('') : `<div class="empty-state">No open follow-ups. Nice work!</div>`;
+
+    // Recent activity
+    const myRecent = Pulse.data.activityEntries.filter(e => e.agentId === user.id).sort((a, b) => a.date < b.date ? 1 : -1).slice(0, 8);
+    const statusBadgeMap = { Enrolled: 'badge-green', Waived: 'badge-gray', 'Follow-Up': 'badge-amber' };
+    document.querySelector('#recent-table tbody').innerHTML = myRecent.map(e => `
+      <tr>
+        <td class="mono muted">${Pulse.fmtDate(e.date)}</td>
+        <td>${e.employeeName}</td>
+        <td class="muted">${e.locationName}</td>
+        <td><span class="badge ${statusBadgeMap[e.status]}">${e.status}</span></td>
+        <td class="muted">${e.carrier}</td>
+        <td class="mono">${e.totalAP ? Pulse.fmtCurrency(e.totalAP) : '—'}</td>
+      </tr>`).join('') || `<tr><td colspan="6" class="empty-state">No activity yet.</td></tr>`;
+
+    // ---- Assigned work (from the team calendar) ----
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const todayStr = Pulse.isoLocal(new Date());
+    function dayLabel(iso) {
+      const diff = Pulse.daysUntil(iso);
+      if (diff === 0) return 'Today';
+      if (diff === 1) return 'Tomorrow';
+      return new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    const timeOf = e => e.allDay ? 'All day' : Pulse.fmtTime(e.start) + (e.end ? ' – ' + Pulse.fmtTime(e.end) : '');
+    const assignerName = e => (Pulse.data.users.find(u => u.id === e.assignedBy) || {}).name || 'Admin';
+    const calLink = e => 'team-calendar.html?ev=' + encodeURIComponent(e.id);
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function renderAssignAlert() {
+      const fresh = Pulse.calendar.newAssignments(user.id);
+      const el = document.getElementById('assign-alert');
+      if (!fresh.length) { el.innerHTML = ''; return; }
+      el.innerHTML = `
+        <div class="assign-alert" role="alert">
+          <div class="assign-alert-head">
+            <span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg></span>
+            <strong>${fresh.length === 1 ? 'You have been assigned new work' : 'You have been assigned ' + fresh.length + ' new pieces of work'}</strong>
+            <span class="spacer"></span>
+            <button class="btn btn-secondary btn-sm" id="alert-ack">Got it</button>
+          </div>
+          <div class="assign-alert-list">
+            ${fresh.map(e => `
+              <div class="assign-alert-item">
+                <div>
+                  <strong>${esc(e.title)}</strong>
+                  <div class="meta">${dayLabel(e.date)} · ${timeOf(e)} · Assigned by ${esc(assignerName(e))}</div>
+                </div>
+                <a class="btn btn-primary btn-sm" href="${calLink(e)}">View</a>
+              </div>`).join('')}
+          </div>
+        </div>`;
+      document.getElementById('alert-ack').addEventListener('click', () => {
+        Pulse.calendar.acknowledge(user.id, fresh.map(e => e.id));
+        renderAssignAlert(); renderAssignedWork();
+      });
+    }
+
+    function renderAssignedWork() {
+      const freshIds = new Set(Pulse.calendar.newAssignments(user.id).map(e => e.id));
+      const all = Pulse.calendar.assignedWork(user.id);
+      const rows = all.slice(0, 6);
+      const list = document.getElementById('work-list');
+      list.innerHTML = rows.length ? rows.map(e => {
+        const late = (e.endDate || e.date) < todayStr;
+        return `
+        <div class="work-row">
+          <div class="work-date"><strong style="${late ? 'color:var(--red)' : ''}">${dayLabel(e.date)}</strong><span>${timeOf(e)}</span></div>
+          <div class="work-main">
+            <a href="${calLink(e)}">${esc(e.title)}</a>
+            <div class="meta">${freshIds.has(e.id) ? '<span class="badge badge-red">New</span> ' : ''}${late ? '<span class="badge badge-red">Overdue</span> ' : ''}Assigned by ${esc(assignerName(e))}${e.notes ? ' · ' + esc(e.notes) : ''}</div>
+          </div>
+          <button class="btn btn-secondary btn-sm" data-complete="${e.id}">Mark Complete</button>
+        </div>`;
+      }).join('') + (all.length > rows.length ? `<div class="work-row" style="grid-template-columns:1fr;"><a href="team-calendar.html" class="muted" style="font-size:13px;">+ ${all.length - rows.length} more on your calendar</a></div>` : '')
+        : '<div class="empty-state">No open work assigned to you right now.</div>';
+      list.querySelectorAll('[data-complete]').forEach(btn => btn.addEventListener('click', () => {
+        const ev = Pulse.calendar.allEvents().find(e => e.id === btn.dataset.complete);
+        if (!ev) return;
+        Pulse.calendar.saveEvent(Object.assign({}, ev, { status: 'Completed' }));
+        Pulse.calendar.acknowledge(user.id, [ev.id]);
+        renderAssignAlert(); renderAssignedWork();
+        showToast('Marked complete');
+      }));
+    }
+
+    renderAssignAlert();
+    renderAssignedWork();
+    renderKPIs();
+
+    // GOAL 01: week number (Sunday–Saturday).
+    document.getElementById('week-pill').textContent = 'Week ' + Pulse.weekNumber();
+    Pulse.loadLiveHolidays();
+  </script>
+</body>
+</html>

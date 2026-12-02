@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Configuration — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Configuration</h1>
+        <p class="sub">Global constants used across PULSE. System settings are read by the app: you can change their value, but not rename or delete them. Add your own keys for anything else.</p>
+      </div>
+      <button class="btn btn-primary" id="add-btn">+ Add Setting</button>
+    </div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:220px;">
+        <input type="text" id="search" placeholder="Search key, value or description…">
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Key</th><th>Value</th><th>Description</th><th>Type</th><th></th></tr></thead>
+          <tbody id="config-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit Setting -->
+  <div class="modal-overlay" id="config-modal">
+    <div class="modal" style="max-width:460px;">
+      <div class="modal-header"><h3 id="c-title">Add Setting</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="c-key">Key</label>
+          <input type="text" id="c-key" placeholder="e.g. WEEKLY_VISIT_TARGET" maxlength="50" style="text-transform:uppercase;" autocomplete="off">
+          <span class="hint" id="c-key-hint">Capital letters, numbers and underscores; must start with a letter.</span>
+        </div>
+        <div class="field-group">
+          <label for="c-value">Value</label>
+          <input type="text" id="c-value" autocomplete="off">
+          <span class="hint" id="c-value-hint"></span>
+        </div>
+        <div class="field-group">
+          <label for="c-desc">Description <span class="faint">(optional)</span></label>
+          <input type="text" id="c-desc" placeholder="What this setting controls" maxlength="200">
+        </div>
+        <p class="field-error" id="c-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="c-save">Add Setting</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm delete -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header"><h3 id="confirm-title">Confirm</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-danger" id="confirm-ok">Delete Setting</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-config.html');
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let config = Pulse.loadConfig();
+    let query = '';
+
+    function showToast(text) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    function render() {
+      const rows = config.filter(c => !query || [c.key, c.value, c.description].some(v => String(v || '').toLowerCase().includes(query)));
+      document.getElementById('config-rows').innerHTML = rows.length ? rows.map(c => `
+        <tr>
+          <td><span class="mono"><strong>${esc(c.key)}</strong></span></td>
+          <td class="mono">${esc(c.value)}</td>
+          <td class="muted">${esc(c.description) || '—'}</td>
+          <td>${c.system ? '<span class="badge badge-blue" title="Read by PULSE; the key can\'t be renamed or deleted">System</span>' : '<span class="badge badge-gray">Custom</span>'}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-secondary btn-sm edit-c" data-key="${esc(c.key)}">Edit</button>
+            ${c.system ? '' : `<button class="btn btn-secondary btn-sm del-c" data-key="${esc(c.key)}" style="margin-left:4px;">Delete</button>`}
+          </td>
+        </tr>`).join('') : `<tr><td colspan="5" class="empty-state">No settings match your search.</td></tr>`;
+      document.querySelectorAll('.edit-c').forEach(b => b.addEventListener('click', () => openModal(config.find(c => c.key === b.dataset.key))));
+      document.querySelectorAll('.del-c').forEach(b => b.addEventListener('click', () => askDelete(config.find(c => c.key === b.dataset.key))));
+    }
+
+    // ---- Add / Edit ----
+    const modal = document.getElementById('config-modal');
+    const keyEl = document.getElementById('c-key'), valEl = document.getElementById('c-value'), descEl = document.getElementById('c-desc');
+    let editing = null;
+
+    function openModal(c) {
+      editing = c || null;
+      document.getElementById('c-title').textContent = c ? 'Edit Setting' : 'Add Setting';
+      document.getElementById('c-save').textContent = c ? 'Save Changes' : 'Add Setting';
+      keyEl.value = c ? c.key : '';
+      keyEl.disabled = !!(c && c.system);
+      document.getElementById('c-key-hint').textContent = c && c.system
+        ? 'System key: PULSE reads this setting, so the key can\'t be changed.'
+        : 'Capital letters, numbers and underscores; must start with a letter.';
+      valEl.value = c ? c.value : '';
+      valEl.inputMode = c && c.type === 'number' ? 'decimal' : 'text';
+      document.getElementById('c-value-hint').textContent = c && c.type === 'number' ? 'Must be a number greater than 0.' : '';
+      descEl.value = c ? (c.description || '') : '';
+      document.getElementById('c-error').style.display = 'none';
+      modal.classList.add('open');
+      (c && c.system ? valEl : keyEl).focus();
+    }
+    document.getElementById('add-btn').addEventListener('click', () => openModal(null));
+
+    document.getElementById('c-save').addEventListener('click', () => {
+      const key = keyEl.value.trim().toUpperCase();
+      const value = valEl.value.trim();
+      const description = descEl.value.trim();
+      const err = document.getElementById('c-error');
+      const fail = msg => { err.textContent = msg; err.style.display = ''; };
+      if (!editing || !editing.system) {
+        if (!key) return fail('Enter a key.');
+        if (!/^[A-Z][A-Z0-9_]*$/.test(key)) return fail('Keys use capital letters, numbers and underscores, and start with a letter.');
+        if (config.some(c => c.key === key && c !== editing)) return fail(`The key ${key} already exists.`);
+      }
+      if (value === '') return fail('Enter a value.');
+      if (editing && editing.type === 'number' && !(Number(value) > 0)) return fail('Enter a number greater than 0.');
+      if (editing) {
+        if (!editing.system) editing.key = key;
+        editing.value = value; editing.description = description;
+      } else {
+        config.push({ key, value, description });
+      }
+      Pulse.saveConfig(config);
+      config = Pulse.loadConfig();
+      modal.classList.remove('open');
+      render();
+      showToast(`${editing ? editing.key : key} saved`);
+    });
+
+    // ---- Delete ----
+    const confirmModal = document.getElementById('confirm-modal');
+    let pendingDelete = null;
+    function askDelete(c) {
+      pendingDelete = c;
+      document.getElementById('confirm-title').textContent = `Delete ${c.key}?`;
+      document.getElementById('confirm-body').textContent = 'This setting will be removed from the configuration.';
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (!pendingDelete) return;
+      config = config.filter(c => c !== pendingDelete);
+      Pulse.saveConfig(config);
+      config = Pulse.loadConfig();
+      confirmModal.classList.remove('open');
+      showToast(`${pendingDelete.key} deleted`);
+      pendingDelete = null; render();
+    });
+
+    document.querySelectorAll('.modal-overlay').forEach(ov => {
+      ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); });
+      ov.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => ov.classList.remove('open')));
+    });
+    document.getElementById('search').addEventListener('input', e => { query = e.target.value.toLowerCase(); render(); });
+
+    render();
+  </script>
+</body>
+</html>

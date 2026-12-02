@@ -1,0 +1,13 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+SQLAlchemy==2.0.57
+psycopg[binary]==3.3.9
+pydantic==2.10.3
+argon2-cffi==25.1.0
+cryptography==50.0.2
+python-multipart==0.0.32
+email-validator==2.4.0
+tzdata>=2024.1
+httpx==0.28.1
+# tests
+pytest==9.2.0

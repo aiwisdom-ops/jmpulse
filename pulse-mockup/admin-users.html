@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agents — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Agents</h1>
+        <p class="sub">Everyone who can sign in to PULSE: agents, team leaders and admins. Add people, change their role or team, reset passwords and disable access.</p>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-secondary" id="open-pw-btn">Default Password</button>
+        <button class="btn btn-secondary" id="open-csv-btn">Upload CSV</button>
+        <button class="btn btn-primary" id="open-add-btn">+ Add User</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:220px;">
+        <input type="text" id="search" placeholder="Search name or email…">
+      </div>
+      <div class="field">
+        <label>Team</label>
+        <select id="f-team"><option value="">All Teams</option></select>
+      </div>
+      <div class="field">
+        <label>Status</label>
+        <select id="f-status"><option value="">All</option><option value="active" selected>Active</option><option value="inactive">Disabled</option></select>
+      </div>
+      <div class="pill-tabs" id="role-filter" style="margin:0;">
+        <button data-val="all" class="active">All</button>
+        <button data-val="agent">Agents</button>
+        <button data-val="team_leader">Team Leaders</button>
+        <button data-val="admin">Admins</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Name / Email</th><th>Team</th><th>Region</th><th>Role</th><th>Added</th><th>Password</th><th>Status</th><th></th>
+          </tr></thead>
+          <tbody id="agent-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Edit User Modal -->
+  <div class="modal-overlay" id="add-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="u-title">Add User</h3>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="a-name">Full Name</label>
+          <input type="text" id="a-name" placeholder="Jane Doe">
+        </div>
+        <div class="field-group">
+          <label for="a-email">JM Benefits Email</label>
+          <input type="text" id="a-email" placeholder="jane.doe@jmbenefits.com">
+        </div>
+        <div class="field-group">
+          <label for="a-role">Role</label>
+          <select id="a-role">
+            <option value="agent">Agent</option>
+            <option value="team_leader">Team Leader</option>
+            <option value="admin">Admin</option>
+          </select>
+          <span class="hint" id="a-role-hint"></span>
+        </div>
+        <div class="field-group" id="a-team-group">
+          <label for="a-team">Team</label>
+          <select id="a-team"></select>
+          <span class="hint" id="a-team-hint"></span>
+        </div>
+        <div class="field-group" id="a-start-group">
+          <label for="a-start">Start Date</label>
+          <input type="date" id="a-start">
+        </div>
+        <div class="field-group" id="a-pw-group">
+          <label>Password</label>
+          <div class="pill-tabs" id="a-pw-mode" style="margin:0;">
+            <button type="button" data-val="default" class="active">Use default password</button>
+            <button type="button" data-val="custom">Set a password</button>
+          </div>
+          <div id="a-pw-custom" style="display:none; margin-top:8px;">
+            <div style="display:flex; gap:8px;">
+              <input type="password" id="a-pw" autocomplete="new-password" placeholder="New password">
+              <button type="button" class="btn btn-secondary btn-sm pw-show" data-for="a-pw" style="white-space:nowrap;">Show</button>
+            </div>
+          </div>
+          <span class="hint" id="a-pw-hint">They sign in with the default password and are asked to change it.</span>
+        </div>
+        <p class="field-error" id="a-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="a-confirm">Add User</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CSV Upload Modal -->
+  <div class="modal-overlay" id="csv-modal">
+    <div class="modal" style="max-width:640px;">
+      <div class="modal-header">
+        <h3>Upload Agent Roster (CSV)</h3>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="sub" style="margin-bottom:2px;">Columns required: <strong>Name, Email, Team, Role</strong> — Role must be <code>Agent</code> or <code>Team Leader</code>. Team must match an existing team name exactly.</p>
+        <button class="btn btn-ghost btn-sm" id="template-btn" style="align-self:flex-start; padding-left:0;">⬇ Download CSV Template</button>
+        <div class="field-group">
+          <label>CSV File</label>
+          <input type="file" id="csv-file" accept=".csv,text/csv">
+        </div>
+        <div id="csv-preview-wrap" style="display:none;">
+          <div class="section-title" style="margin-top:10px;">Preview — <span id="csv-summary"></span></div>
+          <div class="table-wrap" style="max-height:260px; overflow-y:auto; border:1px solid var(--border); border-radius:8px;">
+            <table>
+              <thead><tr><th>Name</th><th>Email</th><th>Team</th><th>Role</th><th>Status</th></tr></thead>
+              <tbody id="csv-preview-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="csv-import-btn" disabled>Import Agents</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Default Password Modal -->
+  <div class="modal-overlay" id="pw-modal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header">
+        <h3>Default Password</h3>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="sub">New agents, and agents whose password you reset, sign in with this password. They're asked to change it to their own.</p>
+        <div class="field-group">
+          <label>Default Password</label>
+          <div style="display:flex; gap:8px;">
+            <input type="password" id="pw-default" autocomplete="new-password">
+            <button type="button" class="btn btn-secondary btn-sm" id="pw-toggle" style="white-space:nowrap;">Show</button>
+          </div>
+          <span class="hint">At least 8 characters, with a letter and a number. Share it with new agents yourself.</span>
+        </div>
+        <p class="hint" id="pw-affected"></p>
+        <p class="field-error" id="pw-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="pw-save">Save Default Password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset Password Modal -->
+  <div class="modal-overlay" id="reset-modal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header">
+        <h3 id="r-title">Reset Password</h3>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="sub" id="r-intro"></p>
+        <div class="pill-tabs" id="r-mode" style="margin:0;">
+          <button type="button" data-val="default" class="active">Reset to default</button>
+          <button type="button" data-val="custom">Set a new password</button>
+        </div>
+        <div class="field-group" id="r-custom" style="display:none;">
+          <label for="r-pw">New Password</label>
+          <div style="display:flex; gap:8px;">
+            <input type="password" id="r-pw" autocomplete="new-password">
+            <button type="button" class="btn btn-secondary btn-sm pw-show" data-for="r-pw" style="white-space:nowrap;">Show</button>
+          </div>
+        </div>
+        <span class="hint" id="r-hint"></span>
+        <p class="field-error" id="r-error" style="display:none;"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="r-save">Reset Password</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:420px;">
+      <div class="modal-header">
+        <h3 id="confirm-title">Confirm</h3>
+        <button class="close-x" data-close>✕</button>
+      </div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-users.html');
+    const D = Pulse.data;
+    const me = Pulse.getCurrentUser();
+    const statusSel = document.getElementById('f-status');
+    const ROLE_LABEL = { agent: 'Agent', team_leader: 'Team Leader', admin: 'Admin' };
+    const activeAdmins = () => D.users.filter(u => u.role === 'admin' && u.status === 'active');
+
+    const teamSel = document.getElementById('f-team');
+    const aTeamSel = document.getElementById('a-team');
+    D.teams.forEach(t => {
+      teamSel.innerHTML += `<option value="${t.id}">${t.name}</option>`;
+      aTeamSel.innerHTML += `<option value="${t.id}">${t.name} (${t.region})</option>`;
+    });
+
+    let roleFilter = 'all', query = '';
+    // Linked from the Teams page: admin-users.html?team=<id>
+    const linkedTeam = new URLSearchParams(location.search).get('team');
+    if (linkedTeam && D.teams.some(t => t.id === linkedTeam)) teamSel.value = linkedTeam;
+
+    function roleBadge(u) {
+      if (u.role === 'admin') return '<span class="badge badge-blue">Admin</span>';
+      if (u.role === 'team_leader') return '<span class="badge badge-green">Team Leader</span>';
+      return '<span class="badge badge-gray">Agent</span>';
+    }
+
+    function pwBadge(u) {
+      const s = Pulse.passwordStatus(u.id);
+      if (s === 'changed') return '<span class="badge badge-green" title="They set their own password">Changed</span>';
+      if (s === 'temporary') return '<span class="badge badge-blue" title="An admin set this password; they\'ll be asked to change it">Set by admin</span>';
+      return '<span class="badge badge-amber" title="Signs in with the default password">Default</span>';
+    }
+
+    // Pill-tab toggles (password mode) and Show/Hide buttons
+    function bindPillTabs(groupId, onChange) {
+      const btns = document.querySelectorAll(`#${groupId} button`);
+      btns.forEach(b => b.addEventListener('click', () => {
+        btns.forEach(x => x.classList.toggle('active', x === b));
+        onChange(b.dataset.val);
+      }));
+      return val => btns.forEach(x => x.classList.toggle('active', x.dataset.val === val));
+    }
+    document.querySelectorAll('.pw-show').forEach(b => b.addEventListener('click', () => {
+      const input = document.getElementById(b.dataset.for);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.textContent = show ? 'Hide' : 'Show';
+    }));
+    function resetPwInput(id) {
+      const input = document.getElementById(id);
+      input.value = ''; input.type = 'password';
+      document.querySelector(`.pw-show[data-for="${id}"]`).textContent = 'Show';
+    }
+    const PW_RULE = 'At least 8 characters, with a letter and a number.';
+
+    function renderSummary() {
+      const live = D.users.filter(u => u.status === 'active');
+      const agents = live.filter(u => u.role === 'agent').length;
+      const leaders = live.filter(u => u.role === 'team_leader').length;
+      const admins = live.filter(u => u.role === 'admin').length;
+      const disabled = D.users.length - live.length;
+      const cards = [
+        { label: 'Agents', value: Pulse.fmtNumber(agents) },
+        { label: 'Team Leaders', value: Pulse.fmtNumber(leaders) },
+        { label: 'Admins', value: Pulse.fmtNumber(admins) },
+        { label: 'Disabled', value: Pulse.fmtNumber(disabled) },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      Pulse.saveOrg();
+      const rows = D.users.filter(u => {
+        if (roleFilter !== 'all' && u.role !== roleFilter) return false;
+        if (teamSel.value && u.teamId !== teamSel.value) return false;
+        if (statusSel.value && u.status !== statusSel.value) return false;
+        if (query && !(u.name.toLowerCase().includes(query) || u.email.toLowerCase().includes(query))) return false;
+        return true;
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      document.getElementById('agent-rows').innerHTML = rows.length ? rows.map(u => {
+        const team = D.teams.find(t => t.id === u.teamId);
+        return `
+        <tr>
+          <td><strong>${u.name}</strong>${u.id === me.id ? ' <span class="badge badge-gray">You</span>' : ''}<div class="muted" style="font-size:12.5px;">${u.email}</div></td>
+          <td class="muted">${team ? team.name : '—'}</td>
+          <td class="muted">${u.region || '—'}</td>
+          <td>${roleBadge(u)}</td>
+          <td class="mono muted">${u.startDate ? Pulse.fmtDate(u.startDate) : '—'}</td>
+          <td style="white-space:nowrap;">${pwBadge(u)}${u.id === me.id ? '' : `<button class="btn btn-ghost btn-sm reset-pw" data-id="${u.id}" style="padding:4px 6px; margin-left:4px;">Reset</button>`}</td>
+          <td>${u.status === 'active' ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Disabled</span>'}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-secondary btn-sm edit-user" data-id="${u.id}">Edit</button>
+            ${u.id === me.id ? '' : `<button class="btn ${u.status === 'active' ? 'btn-secondary' : 'btn-primary'} btn-sm toggle-status" data-id="${u.id}" style="margin-left:6px;">${u.status === 'active' ? 'Disable' : 'Enable'}</button>`}
+          </td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="8" class="empty-state">No users match your filters.</td></tr>`;
+
+      document.querySelectorAll('.edit-user').forEach(btn => btn.addEventListener('click', () => openUserModal(D.users.find(x => x.id === btn.dataset.id))));
+      document.querySelectorAll('.reset-pw').forEach(btn => btn.addEventListener('click', () => openResetModal(D.users.find(x => x.id === btn.dataset.id))));
+      document.querySelectorAll('.toggle-status').forEach(btn => btn.addEventListener('click', () => {
+        const u = D.users.find(x => x.id === btn.dataset.id);
+        if (u.status === 'active' && u.role === 'admin') {
+          if (activeAdmins().length <= 1) { showToast('PULSE needs at least one active admin.'); return; }
+          openConfirm(`Disable ${u.name}?`, `${u.name} will no longer be able to sign in or manage PULSE.`, () => {
+            u.status = 'inactive'; render(); showToast(`${u.name} disabled`);
+          });
+        } else if (u.status === 'active') {
+          // Where this agent is primary, the secondary agent (if any) takes over as primary; otherwise the location is unassigned.
+          // Where they're secondary, they're just removed.
+          const assigned = D.locations.filter(l => Pulse.isAssignedTo(l, u.id));
+          const promoted = assigned.filter(l => l.assignedAgentId === u.id && l.secondaryAgentId);
+          const unassigned = assigned.filter(l => l.assignedAgentId === u.id && !l.secondaryAgentId);
+          const plural = n => `${n} location${n === 1 ? '' : 's'}`;
+          const effects = [];
+          if (unassigned.length) effects.push(`${plural(unassigned.length)} will be unassigned and available to reassign`);
+          if (promoted.length) effects.push(`${plural(promoted.length)} will pass to ${promoted.length === 1 ? 'its' : 'their'} secondary agent as primary`);
+          const asSecondary = assigned.length - unassigned.length - promoted.length;
+          if (asSecondary) effects.push(`they'll be removed as secondary agent from ${plural(asSecondary)}`);
+          openConfirm(
+            `Disable ${u.name}?`,
+            `${u.name} will no longer be able to log in or log activity.${effects.length ? ' ' + effects.join('; ') + '.' : ''}`,
+            () => {
+              u.status = 'inactive';
+              assigned.forEach(l => {
+                if (l.secondaryAgentId === u.id) l.secondaryAgentId = null;
+                else if (l.secondaryAgentId) { l.assignedAgentId = l.secondaryAgentId; l.secondaryAgentId = null; }
+                else Pulse.clearAssignment(l);
+              });
+              render();
+              showToast(`${u.name} disabled${unassigned.length ? ` — ${plural(unassigned.length)} unassigned` : ''}`);
+            },
+          );
+        } else {
+          u.status = 'active';
+          render();
+          showToast(`${u.name} re-enabled`);
+        }
+      }));
+      renderSummary();
+    }
+
+    document.getElementById('search').addEventListener('input', (e) => { query = e.target.value.toLowerCase(); render(); });
+    teamSel.addEventListener('change', render);
+    statusSel.addEventListener('change', render);
+    document.querySelectorAll('#role-filter button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#role-filter button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        roleFilter = btn.dataset.val;
+        render();
+      });
+    });
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    const confirmModal = document.getElementById('confirm-modal');
+    let confirmAction = null;
+    function openConfirm(title, body, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-body').textContent = body;
+      confirmAction = onConfirm;
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (confirmAction) confirmAction();
+      confirmModal.classList.remove('open');
+    });
+
+    // --- Default Password modal ---
+    const pwModal = document.getElementById('pw-modal');
+    const pwInput = document.getElementById('pw-default');
+    const pwToggle = document.getElementById('pw-toggle');
+    document.getElementById('open-pw-btn').addEventListener('click', () => {
+      pwInput.value = Pulse.getDefaultPassword();
+      pwInput.type = 'password'; pwToggle.textContent = 'Show';
+      const onDefault = D.users.filter(u => u.role !== 'admin' && u.status === 'active' && Pulse.passwordStatus(u.id) === 'default').length;
+      document.getElementById('pw-affected').textContent = `${onDefault} active agent${onDefault === 1 ? ' is' : 's are'} still on the default password and will use the new one.`;
+      document.getElementById('pw-error').style.display = 'none';
+      pwModal.classList.add('open');
+    });
+    pwToggle.addEventListener('click', () => {
+      const show = pwInput.type === 'password';
+      pwInput.type = show ? 'text' : 'password';
+      pwToggle.textContent = show ? 'Hide' : 'Show';
+    });
+    document.getElementById('pw-save').addEventListener('click', () => {
+      const pw = pwInput.value;
+      const problem = Pulse.passwordProblem(pw);
+      const errEl = document.getElementById('pw-error');
+      if (problem) { errEl.textContent = problem; errEl.style.display = ''; return; }
+      Pulse.setDefaultPassword(pw);
+      pwModal.classList.remove('open');
+      showToast('Default password saved');
+    });
+
+    // --- Add / Edit User modal ---
+    const addModal = document.getElementById('add-modal');
+    const roleSelEl = document.getElementById('a-role');
+    let editing = null;
+    function syncUserModal() {
+      const role = roleSelEl.value;
+      document.getElementById('a-team-group').style.display = role === 'admin' ? 'none' : '';
+      document.getElementById('a-role-hint').textContent = {
+        agent: 'Logs activity and sees their own dashboard, locations and calendar.',
+        team_leader: 'Everything an agent can do, plus a team dashboard and their team\'s calendar, where they can schedule work for the team.',
+        admin: 'Full access: all dashboards, accounts, location assignment, users, teams and reports. Admins are not on a team.',
+      }[role];
+      const team = D.teams.find(t => t.id === aTeamSel.value);
+      const otherLeader = role === 'team_leader' && team && D.users.find(u => u.teamId === team.id && u.role === 'team_leader' && u.status === 'active' && (!editing || u.id !== editing.id));
+      document.getElementById('a-team-hint').textContent = otherLeader
+        ? `${team.name} already has a team leader (${otherLeader.name}). Both will lead the team.`
+        : (editing && editing.teamId && editing.teamId !== aTeamSel.value ? 'Their current location assignments stay as they are.' : '');
+    }
+    roleSelEl.addEventListener('change', syncUserModal);
+    aTeamSel.addEventListener('change', syncUserModal);
+
+    let addPwMode = 'default';
+    function syncAddPw() {
+      document.getElementById('a-pw-custom').style.display = addPwMode === 'custom' ? '' : 'none';
+      document.getElementById('a-pw-hint').textContent = addPwMode === 'custom'
+        ? `${PW_RULE} Share it with them yourself; they're asked to change it when they sign in.`
+        : 'They sign in with the default password and are asked to change it.';
+    }
+    const setAddPwTab = bindPillTabs('a-pw-mode', val => { addPwMode = val; syncAddPw(); if (val === 'custom') document.getElementById('a-pw').focus(); });
+
+    function openUserModal(u) {
+      editing = u || null;
+      document.getElementById('u-title').textContent = u ? 'Edit User' : 'Add User';
+      document.getElementById('a-confirm').textContent = u ? 'Save Changes' : 'Add User';
+      document.getElementById('a-name').value = u ? u.name : '';
+      document.getElementById('a-email').value = u ? u.email : '';
+      roleSelEl.value = u ? u.role : 'agent';
+      roleSelEl.disabled = !!(u && u.id === me.id);
+      if (u && u.teamId) aTeamSel.value = u.teamId;
+      else if (!u) aTeamSel.value = teamSel.value || D.teams[0].id;
+      document.getElementById('a-start-group').style.display = u ? 'none' : '';
+      document.getElementById('a-pw-group').style.display = u ? 'none' : '';
+      addPwMode = 'default'; setAddPwTab('default'); resetPwInput('a-pw'); syncAddPw();
+      document.getElementById('a-start').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('a-error').style.display = 'none';
+      syncUserModal();
+      if (u && u.id === me.id) document.getElementById('a-role-hint').textContent = 'You can\'t change your own role.';
+      addModal.classList.add('open');
+      document.getElementById('a-name').focus();
+    }
+    document.getElementById('open-add-btn').addEventListener('click', () => openUserModal(null));
+
+    document.getElementById('a-confirm').addEventListener('click', () => {
+      const name = document.getElementById('a-name').value.trim();
+      const email = document.getElementById('a-email').value.trim();
+      const role = roleSelEl.value;
+      const teamId = role === 'admin' ? null : aTeamSel.value;
+      const errEl = document.getElementById('a-error');
+      const fail = msg => { errEl.textContent = msg; errEl.style.display = ''; };
+      if (!name) return fail('Enter the person\'s full name.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail('Enter a valid email address.');
+      if (D.users.some(x => x.email.toLowerCase() === email.toLowerCase() && x !== editing)) return fail('Another user already has this email.');
+      if (editing && editing.role === 'admin' && role !== 'admin' && editing.status === 'active' && activeAdmins().length <= 1) return fail('PULSE needs at least one active admin.');
+      if (editing && role === 'admin' && editing.role !== 'admin') {
+        const locs = D.locations.filter(l => Pulse.isAssignedTo(l, editing.id)).length;
+        if (locs) return fail(`${editing.name} is assigned to ${locs} location${locs === 1 ? '' : 's'}. Reassign ${locs === 1 ? 'it' : 'them'} on Location Assignment before making them an admin.`);
+      }
+      const newPw = document.getElementById('a-pw').value;
+      if (!editing && addPwMode === 'custom' && Pulse.passwordProblem(newPw)) return fail(Pulse.passwordProblem(newPw));
+      const team = D.teams.find(t => t.id === teamId);
+      if (editing) {
+        const changes = [];
+        if (editing.role !== role) changes.push(`now ${ROLE_LABEL[role]}`);
+        if ((editing.teamId || null) !== teamId && team) changes.push(`moved to ${team.name}`);
+        Object.assign(editing, { name, email, role, teamId, region: team ? team.region : null });
+        addModal.classList.remove('open');
+        render();
+        showToast(`${name} updated${changes.length ? ' — ' + changes.join(', ') : ''}`);
+      } else {
+        const id = Pulse.uid('u');
+        D.users.push({
+          id, name, email, role, teamId, region: team ? team.region : null,
+          status: 'active', startDate: document.getElementById('a-start').value,
+        });
+        if (addPwMode === 'custom') Pulse.setUserPassword(id, newPw);
+        addModal.classList.remove('open');
+        render();
+        showToast(`${name} added as ${ROLE_LABEL[role]}${team ? ' on ' + team.name : ''}${addPwMode === 'custom' ? ' with the password you set' : ''}`);
+      }
+    });
+
+    // --- Reset Password modal ---
+    const resetModal = document.getElementById('reset-modal');
+    let resetting = null, resetMode = 'default';
+    function syncReset() {
+      document.getElementById('r-custom').style.display = resetMode === 'custom' ? '' : 'none';
+      document.getElementById('r-hint').textContent = resetMode === 'custom'
+        ? `${PW_RULE} Share it with ${resetting.name} yourself.`
+        : `They'll sign in with the default password (set under Default Password).`;
+    }
+    const setResetTab = bindPillTabs('r-mode', val => { resetMode = val; syncReset(); if (val === 'custom') document.getElementById('r-pw').focus(); });
+    function openResetModal(u) {
+      resetting = u; resetMode = 'default'; setResetTab('default');
+      resetPwInput('r-pw');
+      document.getElementById('r-title').textContent = `Reset ${u.name}'s Password`;
+      document.getElementById('r-intro').textContent = `Their current password stops working. They'll be asked to choose a new one the next time they sign in.`;
+      document.getElementById('r-error').style.display = 'none';
+      syncReset();
+      resetModal.classList.add('open');
+    }
+    document.getElementById('r-save').addEventListener('click', () => {
+      const u = resetting;
+      const errEl = document.getElementById('r-error');
+      if (resetMode === 'custom') {
+        const pw = document.getElementById('r-pw').value;
+        const problem = Pulse.passwordProblem(pw);
+        if (problem) { errEl.textContent = problem; errEl.style.display = ''; return; }
+        Pulse.setUserPassword(u.id, pw);
+        showToast(`${u.name}'s password set`);
+      } else {
+        Pulse.resetPassword(u.id);
+        showToast(`${u.name}'s password reset to the default`);
+      }
+      resetModal.classList.remove('open');
+      render();
+    });
+
+    // --- CSV modal ---
+    const csvModal = document.getElementById('csv-modal');
+    let parsedCandidates = [];
+    document.getElementById('open-csv-btn').addEventListener('click', () => {
+      document.getElementById('csv-file').value = '';
+      document.getElementById('csv-preview-wrap').style.display = 'none';
+      document.getElementById('csv-import-btn').disabled = true;
+      parsedCandidates = [];
+      csvModal.classList.add('open');
+    });
+    document.getElementById('template-btn').addEventListener('click', () => {
+      Pulse.downloadCSV('pulse-agent-import-template.csv', ['Name', 'Email', 'Team', 'Role'], [
+        { Name: 'Jane Doe', Email: 'jane.doe@jmbenefits.com', Team: D.teams[0].name, Role: 'Agent' },
+        { Name: 'John Smith', Email: 'john.smith@jmbenefits.com', Team: D.teams[0].name, Role: 'Team Leader' },
+      ]);
+    });
+    document.getElementById('csv-file').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const { rows } = Pulse.parseCSV(String(reader.result));
+        const existingEmails = new Set(D.users.map(u => u.email.toLowerCase()));
+        parsedCandidates = rows.map(r => {
+          const team = D.teams.find(t => t.name.toLowerCase() === (r.Team || '').toLowerCase());
+          const roleRaw = (r.Role || '').toLowerCase();
+          const role = roleRaw === 'team leader' ? 'team_leader' : (roleRaw === 'agent' ? 'agent' : null);
+          let status = 'Ready';
+          if (!r.Name) status = 'Error: missing name';
+          else if (!r.Email) status = 'Error: missing email';
+          else if (existingEmails.has((r.Email || '').toLowerCase())) status = 'Error: duplicate email';
+          else if (!team) status = 'Error: unknown team';
+          else if (!role) status = 'Error: role must be Agent or Team Leader';
+          return { row: r, team, role, status };
+        });
+        const validCount = parsedCandidates.filter(c => c.status === 'Ready').length;
+        document.getElementById('csv-summary').textContent = `${parsedCandidates.length} rows found, ${validCount} ready to import`;
+        document.getElementById('csv-preview-rows').innerHTML = parsedCandidates.map(c => `
+          <tr>
+            <td>${c.row.Name || '—'}</td>
+            <td class="muted">${c.row.Email || '—'}</td>
+            <td class="muted">${c.row.Team || '—'}</td>
+            <td class="muted">${c.row.Role || '—'}</td>
+            <td>${c.status === 'Ready' ? '<span class="badge badge-green">Ready</span>' : `<span class="badge badge-red">${c.status}</span>`}</td>
+          </tr>`).join('');
+        document.getElementById('csv-preview-wrap').style.display = 'block';
+        document.getElementById('csv-import-btn').disabled = validCount === 0;
+      };
+      reader.readAsText(file);
+    });
+    document.getElementById('csv-import-btn').addEventListener('click', () => {
+      const valid = parsedCandidates.filter(c => c.status === 'Ready');
+      valid.forEach(c => {
+        D.users.push({
+          id: Pulse.uid('u'), name: c.row.Name, email: c.row.Email,
+          role: c.role, teamId: c.team.id, region: c.team.region,
+          status: 'active', startDate: new Date().toISOString().slice(0, 10),
+        });
+      });
+      const skipped = parsedCandidates.length - valid.length;
+      csvModal.classList.remove('open');
+      render();
+      showToast(`${valid.length} agent${valid.length === 1 ? '' : 's'} imported${skipped ? `, ${skipped} skipped` : ''}`);
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => {
+      addModal.classList.remove('open');
+      csvModal.classList.remove('open');
+      confirmModal.classList.remove('open');
+      pwModal.classList.remove('open');
+      resetModal.classList.remove('open');
+    }));
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage Accounts — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Accounts</h1>
+        <p class="sub">Create, rename, disable, or delete accounts. Disabling an account also disables and unassigns all of its locations.</p>
+      </div>
+      <button class="btn btn-primary" id="open-add-account">+ Add Account</button>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:200px;">
+        <input type="text" id="acc-search" placeholder="Search accounts...">
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <select id="acc-f-type"><option value="">All Types</option><option>School District</option><option>Union</option><option>Business</option><option>Other</option></select>
+      </div>
+      <div class="field">
+        <label>Region</label>
+        <select id="acc-f-region"><option value="">All Regions</option></select>
+      </div>
+      <div class="pill-tabs" id="acc-f-status" style="margin:0;">
+        <button data-val="all" class="active">All</button>
+        <button data-val="active">Active</button>
+        <button data-val="disabled">Disabled</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Account</th><th>Type</th><th>Region</th><th>PDA Format</th><th>Locations</th><th>Status</th><th></th></tr></thead>
+          <tbody id="account-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Account Modal -->
+  <div class="modal-overlay" id="add-account-modal">
+    <div class="modal">
+      <div class="modal-header"><h3>Add Account</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label>Account Name</label>
+          <input type="text" id="new-acc-name" placeholder="e.g. Broward County Public Schools">
+        </div>
+        <div class="field-group">
+          <label>Account Type</label>
+          <select id="new-acc-type"><option>School District</option><option>Union</option><option>Business</option><option>Other</option></select>
+        </div>
+        <div class="field-group">
+          <label>Region</label>
+          <select id="new-acc-region"></select>
+        </div>
+        <div class="field-group">
+          <label for="new-acc-pda">PDA Format</label>
+          <select id="new-acc-pda"><option>Generic</option><option>BCSB</option><option>Sunshine United</option><option>CTA / Orange County</option></select>
+          <span class="hint">Decides the Payroll Deduction Authorization layout agents see in Log Activity. New groups use Generic.</span>
+        </div>
+        <span class="hint">Add locations for this account from the Locations page once it's created.</span>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="new-acc-confirm">Add Account</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Modal -->
+  <div class="modal-overlay" id="rename-modal">
+    <div class="modal">
+      <div class="modal-header"><h3>Rename Account</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label>Account Name</label>
+          <input type="text" id="rename-input">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="rename-confirm">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Confirm Modal (disable/enable/delete) -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header"><h3 id="confirm-title">Confirm</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-accounts.html');
+    const D = Pulse.data;
+
+    document.getElementById('new-acc-region').innerHTML = Pulse.regionOptions();
+    document.getElementById('acc-f-region').innerHTML += Pulse.regionOptions();
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3000);
+    }
+    const confirmModal = document.getElementById('confirm-modal');
+    let confirmAction = null;
+    function openConfirm(title, body, confirmLabel, danger, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-body').textContent = body;
+      const okBtn = document.getElementById('confirm-ok');
+      okBtn.textContent = confirmLabel;
+      okBtn.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+      confirmAction = onConfirm;
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (confirmAction) confirmAction();
+      confirmModal.classList.remove('open');
+    });
+
+    const renameModal = document.getElementById('rename-modal');
+    let renameTarget = null;
+    function openRename(id, currentName) {
+      renameTarget = id;
+      document.getElementById('rename-input').value = currentName;
+      renameModal.classList.add('open');
+    }
+    document.getElementById('rename-confirm').addEventListener('click', () => {
+      const val = document.getElementById('rename-input').value.trim();
+      if (!val || !renameTarget) return;
+      const acc = D.accounts.find(a => a.id === renameTarget);
+      const oldName = acc.name;
+      acc.name = val;
+      renameModal.classList.remove('open');
+      render();
+      showToast(`"${oldName}" renamed to "${val}"`);
+    });
+
+    function accountLocations(accId) { return D.locations.filter(l => l.accountId === accId); }
+    function locationHasHistory(locId) { return D.activityEntries.some(e => e.locationId === locId); }
+    function accountHasHistory(accId) { return accountLocations(accId).some(l => locationHasHistory(l.id)); }
+
+    function toggleAccountStatus(acc) {
+      if (acc.status === 'active') {
+        const locs = accountLocations(acc.id).filter(l => l.status === 'active');
+        const assignedCount = locs.filter(l => l.assignedAgentId).length;
+        openConfirm(
+          `Disable ${acc.name}?`,
+          `This account and its ${locs.length} active location${locs.length === 1 ? '' : 's'} will be disabled and hidden from activity entry.${assignedCount ? ` ${assignedCount} currently-assigned location${assignedCount === 1 ? '' : 's'} will be unassigned.` : ''}`,
+          'Disable', true,
+          () => {
+            acc.status = 'disabled';
+            accountLocations(acc.id).forEach(l => {
+              l.status = 'disabled';
+              Pulse.clearAssignment(l);
+            });
+            render();
+            showToast(`${acc.name} and its locations disabled`);
+          },
+        );
+      } else {
+        acc.status = 'active';
+        accountLocations(acc.id).forEach(l => { l.status = 'active'; });
+        render();
+        showToast(`${acc.name} and its locations re-enabled (unassigned — reassign from Location Assignment)`);
+      }
+    }
+    function deleteAccount(acc) {
+      const locs = accountLocations(acc.id);
+      if (accountHasHistory(acc.id)) {
+        openConfirm('Cannot Delete Account', `${acc.name} has locations with logged activity history. Disable it instead to preserve reporting data.`, 'OK', false, () => {});
+        return;
+      }
+      openConfirm(
+        `Delete ${acc.name}?`,
+        `This permanently deletes the account${locs.length ? ` and its ${locs.length} location${locs.length === 1 ? '' : 's'}` : ''}. This cannot be undone.`,
+        'Delete', true,
+        () => {
+          const locIds = new Set(locs.map(l => l.id));
+          D.locations = D.locations.filter(l => !locIds.has(l.id));
+          const idx = D.accounts.findIndex(a => a.id === acc.id);
+          D.accounts.splice(idx, 1);
+          render();
+          showToast(`${acc.name} deleted`);
+        },
+      );
+    }
+
+    let query = '', typeFilter = '', regionFilter = '', statusFilter = 'all';
+
+    function renderSummary() {
+      const cards = [
+        { label: 'Total Accounts', value: Pulse.fmtNumber(D.accounts.length) },
+        { label: 'Active', value: Pulse.fmtNumber(D.accounts.filter(a => a.status === 'active').length) },
+        { label: 'Disabled', value: Pulse.fmtNumber(D.accounts.filter(a => a.status === 'disabled').length) },
+        { label: 'Total Locations', value: Pulse.fmtNumber(D.locations.length) },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      renderSummary();
+      const rows = D.accounts.filter(a => {
+        if (typeFilter && a.type !== typeFilter) return false;
+        if (regionFilter && a.region !== regionFilter) return false;
+        if (statusFilter !== 'all' && a.status !== statusFilter) return false;
+        if (query && !a.name.toLowerCase().includes(query)) return false;
+        return true;
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      document.getElementById('account-rows').innerHTML = rows.length ? rows.map(a => {
+        const count = accountLocations(a.id).length;
+        return `
+        <tr>
+          <td><strong>${a.name}</strong></td>
+          <td><span class="badge badge-blue">${a.type}</span></td>
+          <td class="muted">${a.region}</td>
+          <td><select class="pda-select" data-id="${a.id}" aria-label="PDA format for ${a.name}" style="padding:5px 8px; font-size:12.5px; width:auto;">${['Generic', 'BCSB', 'Sunshine United', 'CTA / Orange County'].map(f => `<option ${a.pdaFormat === f ? 'selected' : ''}>${f}</option>`).join('')}</select></td>
+          <td class="mono">${count}</td>
+          <td>${a.status === 'active' ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Disabled</span>'}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-secondary btn-sm act-rename" data-id="${a.id}">Rename</button>
+            <button class="btn ${a.status === 'active' ? 'btn-secondary' : 'btn-primary'} btn-sm act-toggle" data-id="${a.id}" style="margin-left:6px;">${a.status === 'active' ? 'Disable' : 'Enable'}</button>
+            <button class="btn btn-danger btn-sm act-delete" data-id="${a.id}" style="margin-left:6px;">Delete</button>
+          </td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="7" class="empty-state">No accounts match your filters.</td></tr>`;
+
+      document.querySelectorAll('.pda-select').forEach(sel => sel.addEventListener('change', () => {
+        const acc = D.accounts.find(a => a.id === sel.dataset.id);
+        acc.pdaFormat = sel.value;
+        showToast(`${acc.name} now uses the ${sel.value} PDA format in Log Activity`);
+      }));
+      document.querySelectorAll('.act-rename').forEach(btn => btn.addEventListener('click', () => {
+        const acc = D.accounts.find(a => a.id === btn.dataset.id);
+        openRename(acc.id, acc.name);
+      }));
+      document.querySelectorAll('.act-toggle').forEach(btn => btn.addEventListener('click', () => {
+        toggleAccountStatus(D.accounts.find(a => a.id === btn.dataset.id));
+      }));
+      document.querySelectorAll('.act-delete').forEach(btn => btn.addEventListener('click', () => {
+        deleteAccount(D.accounts.find(a => a.id === btn.dataset.id));
+      }));
+    }
+
+    document.getElementById('acc-search').addEventListener('input', e => { query = e.target.value.toLowerCase(); render(); });
+    document.getElementById('acc-f-type').addEventListener('change', e => { typeFilter = e.target.value; render(); });
+    document.getElementById('acc-f-region').addEventListener('change', e => { regionFilter = e.target.value; render(); });
+    document.querySelectorAll('#acc-f-status button').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#acc-f-status button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); statusFilter = btn.dataset.val; render();
+    }));
+
+    const addAccModal = document.getElementById('add-account-modal');
+    document.getElementById('open-add-account').addEventListener('click', () => {
+      document.getElementById('new-acc-name').value = '';
+      addAccModal.classList.add('open');
+    });
+    document.getElementById('new-acc-confirm').addEventListener('click', () => {
+      const name = document.getElementById('new-acc-name').value.trim();
+      if (!name) { showToast('Account name is required.'); return; }
+      if (!D.REGIONS.length) { showToast('Add a region on Management → Regions first.'); return; }
+      D.accounts.push({
+        id: Pulse.uid('a'), name,
+        type: document.getElementById('new-acc-type').value,
+        region: document.getElementById('new-acc-region').value,
+        pdaFormat: document.getElementById('new-acc-pda').value,
+        status: 'active',
+      });
+      addAccModal.classList.remove('open');
+      render();
+      showToast(`${name} added`);
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => {
+      addAccModal.classList.remove('open');
+      renameModal.classList.remove('open');
+      confirmModal.classList.remove('open');
+    }));
+
+    render();
+  </script>
+</body>
+</html>

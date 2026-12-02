@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manage Locations — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Locations</h1>
+        <p class="sub">Create, rename, disable, or delete individual locations under your accounts.</p>
+      </div>
+      <button class="btn btn-primary" id="open-add-location">+ Add Location</button>
+    </div>
+
+    <div class="kpi-grid" id="summary-grid"></div>
+
+    <div class="filter-bar">
+      <div class="search-input" style="flex:1; min-width:200px;">
+        <input type="text" id="loc-search" placeholder="Search locations...">
+      </div>
+      <div class="field">
+        <label>Account</label>
+        <select id="loc-f-account"><option value="">All Accounts</option></select>
+      </div>
+      <div class="pill-tabs" id="loc-f-status" style="margin:0;">
+        <button data-val="all" class="active">All</button>
+        <button data-val="active">Active</button>
+        <button data-val="disabled">Disabled</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Location</th><th>Account</th><th>Region</th><th>Assigned Agents</th><th>Status</th><th></th></tr></thead>
+          <tbody id="location-rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add Location Modal -->
+  <div class="modal-overlay" id="add-location-modal">
+    <div class="modal">
+      <div class="modal-header"><h3>Add Location</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label>Account</label>
+          <select id="new-loc-account"></select>
+        </div>
+        <div class="field-group">
+          <label>Location Name</label>
+          <input type="text" id="new-loc-name" placeholder="e.g. Northwood Elementary — Site 2">
+        </div>
+        <span class="hint">New locations start unassigned — assign them from Location Assignment.</span>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="new-loc-confirm">Add Location</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rename Modal -->
+  <div class="modal-overlay" id="rename-modal">
+    <div class="modal">
+      <div class="modal-header"><h3>Rename Location</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label>Location Name</label>
+          <input type="text" id="rename-input">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn btn-primary" id="rename-confirm">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Confirm Modal (disable/enable/delete) -->
+  <div class="modal-overlay" id="confirm-modal">
+    <div class="modal" style="max-width:440px;">
+      <div class="modal-header"><h3 id="confirm-title">Confirm</h3><button class="close-x" data-close>✕</button></div>
+      <div class="modal-body"><p id="confirm-body" class="sub"></p></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-close>Cancel</button>
+        <button class="btn" id="confirm-ok">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"><span class="dot"></span><span id="toast-text">Saved</span></div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('admin-locations.html');
+    const D = Pulse.data;
+
+    function refreshAccountSelects() {
+      const opts = D.accounts.slice().sort((a, b) => a.name.localeCompare(b.name))
+        .map(a => `<option value="${a.id}">${a.name}${a.status === 'disabled' ? ' (Disabled)' : ''}</option>`).join('');
+      document.getElementById('loc-f-account').innerHTML = '<option value="">All Accounts</option>' + opts;
+      document.getElementById('new-loc-account').innerHTML = D.accounts.filter(a => a.status === 'active').sort((a, b) => a.name.localeCompare(b.name))
+        .map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+    }
+    refreshAccountSelects();
+
+    function showToast(text) {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = text;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3000);
+    }
+    const confirmModal = document.getElementById('confirm-modal');
+    let confirmAction = null;
+    function openConfirm(title, body, confirmLabel, danger, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-body').textContent = body;
+      const okBtn = document.getElementById('confirm-ok');
+      okBtn.textContent = confirmLabel;
+      okBtn.className = 'btn ' + (danger ? 'btn-danger' : 'btn-primary');
+      confirmAction = onConfirm;
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-ok').addEventListener('click', () => {
+      if (confirmAction) confirmAction();
+      confirmModal.classList.remove('open');
+    });
+
+    const renameModal = document.getElementById('rename-modal');
+    let renameTarget = null;
+    function openRename(id, currentName) {
+      renameTarget = id;
+      document.getElementById('rename-input').value = currentName;
+      renameModal.classList.add('open');
+    }
+    document.getElementById('rename-confirm').addEventListener('click', () => {
+      const val = document.getElementById('rename-input').value.trim();
+      if (!val || !renameTarget) return;
+      const loc = D.locations.find(l => l.id === renameTarget);
+      const oldName = loc.name;
+      loc.name = val;
+      renameModal.classList.remove('open');
+      render();
+      showToast(`"${oldName}" renamed to "${val}"`);
+    });
+
+    function locationHasHistory(locId) { return D.activityEntries.some(e => e.locationId === locId); }
+
+    function toggleLocationStatus(loc) {
+      const acc = D.accounts.find(a => a.id === loc.accountId);
+      if (loc.status === 'active') {
+        openConfirm(
+          `Disable ${loc.name}?`,
+          `This location will be hidden from activity entry.${loc.assignedAgentId ? ' It will be unassigned from its current agents.' : ''}`,
+          'Disable', true,
+          () => {
+            loc.status = 'disabled';
+            Pulse.clearAssignment(loc);
+            render();
+            showToast(`${loc.name} disabled`);
+          },
+        );
+      } else {
+        if (acc && acc.status === 'disabled') { showToast(`Enable the account "${acc.name}" first, from the Accounts page.`); return; }
+        loc.status = 'active';
+        render();
+        showToast(`${loc.name} re-enabled — assign it from Location Assignment`);
+      }
+    }
+    function deleteLocation(loc) {
+      if (locationHasHistory(loc.id)) {
+        openConfirm('Cannot Delete Location', `${loc.name} has logged activity history. Disable it instead to preserve reporting data.`, 'OK', false, () => {});
+        return;
+      }
+      openConfirm(`Delete ${loc.name}?`, `This permanently deletes the location. This cannot be undone.`, 'Delete', true, () => {
+        const idx = D.locations.findIndex(l => l.id === loc.id);
+        D.locations.splice(idx, 1);
+        render();
+        showToast(`${loc.name} deleted`);
+      });
+    }
+
+    let query = '', accountFilter = '', statusFilter = 'all';
+
+    function renderSummary() {
+      const cards = [
+        { label: 'Total Locations', value: Pulse.fmtNumber(D.locations.length) },
+        { label: 'Active', value: Pulse.fmtNumber(D.locations.filter(l => l.status === 'active').length) },
+        { label: 'Disabled', value: Pulse.fmtNumber(D.locations.filter(l => l.status === 'disabled').length) },
+        { label: 'Unassigned', value: Pulse.fmtNumber(D.locations.filter(l => l.status === 'active' && !l.assignedAgentId).length) },
+      ];
+      document.getElementById('summary-grid').innerHTML = cards.map(c => `
+        <div class="kpi-card"><div class="kpi-label">${c.label}</div><div class="kpi-value">${c.value}</div></div>`).join('');
+    }
+
+    function render() {
+      renderSummary();
+      const rows = D.locations.filter(l => {
+        if (accountFilter && l.accountId !== accountFilter) return false;
+        if (statusFilter !== 'all' && l.status !== statusFilter) return false;
+        if (query && !l.name.toLowerCase().includes(query)) return false;
+        return true;
+      }).sort((a, b) => a.name.localeCompare(b.name));
+
+      document.getElementById('location-rows').innerHTML = rows.length ? rows.map(l => {
+        const acc = D.accounts.find(a => a.id === l.accountId);
+        return `
+        <tr>
+          <td><strong>${l.name}</strong></td>
+          <td class="muted">${acc ? acc.name : '—'}</td>
+          <td class="muted">${l.region}</td>
+          <td>${Pulse.renderAgentsCell(l, '— Unassigned —')}</td>
+          <td>${l.status === 'active' ? '<span class="badge badge-green">Active</span>' : '<span class="badge badge-gray">Disabled</span>'}</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-secondary btn-sm act-rename" data-id="${l.id}">Rename</button>
+            <button class="btn ${l.status === 'active' ? 'btn-secondary' : 'btn-primary'} btn-sm act-toggle" data-id="${l.id}" style="margin-left:6px;">${l.status === 'active' ? 'Disable' : 'Enable'}</button>
+            <button class="btn btn-danger btn-sm act-delete" data-id="${l.id}" style="margin-left:6px;">Delete</button>
+          </td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="6" class="empty-state">No locations match your filters.</td></tr>`;
+
+      document.querySelectorAll('.act-rename').forEach(btn => btn.addEventListener('click', () => {
+        const loc = D.locations.find(l => l.id === btn.dataset.id);
+        openRename(loc.id, loc.name);
+      }));
+      document.querySelectorAll('.act-toggle').forEach(btn => btn.addEventListener('click', () => {
+        toggleLocationStatus(D.locations.find(l => l.id === btn.dataset.id));
+      }));
+      document.querySelectorAll('.act-delete').forEach(btn => btn.addEventListener('click', () => {
+        deleteLocation(D.locations.find(l => l.id === btn.dataset.id));
+      }));
+    }
+
+    document.getElementById('loc-search').addEventListener('input', e => { query = e.target.value.toLowerCase(); render(); });
+    document.getElementById('loc-f-account').addEventListener('change', e => { accountFilter = e.target.value; render(); });
+    document.querySelectorAll('#loc-f-status button').forEach(btn => btn.addEventListener('click', () => {
+      document.querySelectorAll('#loc-f-status button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active'); statusFilter = btn.dataset.val; render();
+    }));
+
+    const addLocModal = document.getElementById('add-location-modal');
+    document.getElementById('open-add-location').addEventListener('click', () => {
+      if (!D.accounts.some(a => a.status === 'active')) { showToast('Add an active account first, from the Accounts page.'); return; }
+      document.getElementById('new-loc-name').value = '';
+      addLocModal.classList.add('open');
+    });
+    document.getElementById('new-loc-confirm').addEventListener('click', () => {
+      const name = document.getElementById('new-loc-name').value.trim();
+      const accId = document.getElementById('new-loc-account').value;
+      const acc = D.accounts.find(a => a.id === accId);
+      if (!name || !acc) { showToast('Location name and account are required.'); return; }
+      D.locations.push({
+        id: Pulse.uid('l'), name, accountId: acc.id, region: acc.region, status: 'active',
+        assignedAgentId: null, secondaryAgentId: null, assignmentStart: null, assignmentEnd: null, targetAP: null, targetEnrollments: null,
+      });
+      addLocModal.classList.remove('open');
+      render();
+      showToast(`${name} added under ${acc.name}`);
+    });
+
+    document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => {
+      addLocModal.classList.remove('open');
+      renameModal.classList.remove('open');
+      confirmModal.classList.remove('open');
+    }));
+
+    render();
+  </script>
+</body>
+</html>

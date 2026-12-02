@@ -1,0 +1,31 @@
+/* Additions for the production build (accessibility and SPA states). Visual design comes from styles.css. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.skip-link { position: absolute; left: -999px; top: 8px; z-index: 300; background: var(--card); color: var(--text); padding: 8px 12px; border-radius: 8px; }
+.skip-link:focus { left: 8px; }
+.loading { padding: 40px 10px; text-align: center; color: var(--text-faint); font-size: 13.5px; }
+.error-box { border: 1px solid var(--red); background: var(--red-bg); color: var(--text); border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; font-size: 13.5px; }
+.link-btn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font: inherit; }
+.page-center { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; background: var(--bg); }
+/* Searchable dropdown (ComboBox): looks like the filter-bar selects, with a typeable input and a scrolling list. */
+.combo { position: relative; min-width: 220px; }
+.filter-bar .combo input[type=text] { width: 100%; padding-right: 28px; text-overflow: ellipsis; }
+.combo input:disabled { cursor: not-allowed; opacity: 0.6; }
+.combo-caret { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--text-faint); pointer-events: none; display: flex; }
+.combo-caret svg { width: 14px; height: 14px; }
+.combo-list { position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 420px; max-height: 300px; overflow-y: auto;
+  margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgba(16,24,40,0.16); }
+.combo-list li { padding: 7px 10px; border-radius: 6px; font-size: 13.5px; color: var(--text); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-list li.active { background: var(--bg-subtle); }
+.combo-list li.selected { font-weight: 650; color: var(--accent); }
+.combo-list li.combo-empty-opt { color: var(--text-muted); }
+.combo-list li.combo-note { cursor: default; color: var(--text-faint); font-size: 12px; white-space: normal; background: none; }
+/* My Activity */
+.act-notes { max-width: 260px; font-size: 13px; }
+.act-clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.activity-cancelled td { color: var(--text-muted); }
+.activity-cancelled .act-strike { text-decoration: line-through; color: var(--text-faint); }
+.act-reason-label { font-weight: 650; color: var(--red); }
+code { font-size: 12.5px; background: var(--bg-subtle); padding: 1px 5px; border-radius: 4px; }
+/* In the mockup the sidebar and content are direct children of <body>; in the SPA they live in #root. */
+body.has-sidebar #root { display: flex; align-items: flex-start; width: 100%; min-width: 0; }

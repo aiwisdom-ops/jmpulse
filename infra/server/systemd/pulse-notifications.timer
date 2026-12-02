@@ -1,0 +1,10 @@
+[Unit]
+Description=PULSE reminder scan every 15 minutes (REQ-RULE-04, section 6)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=15min
+Unit=pulse-job@notifications.service
+
+[Install]
+WantedBy=timers.target

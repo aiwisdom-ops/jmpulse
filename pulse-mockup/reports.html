@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports — PULSE</title>
+<script>(function(){var t;try{t=localStorage.getItem("pulse_theme");}catch(e){}if(t!=="light")document.documentElement.setAttribute("data-theme","dark");})();</script>
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div id="pulse-nav"></div>
+
+  <div class="page">
+    <div class="page-header">
+      <div>
+        <h1>Reports</h1>
+        <p class="sub">Sample pre-built reports drawn from the same activity data as the dashboards. Export any report to CSV.</p>
+      </div>
+      <div id="range-control"></div>
+    </div>
+
+    <div class="pill-tabs" id="report-tabs">
+      <button data-val="production" class="active">Production Summary</button>
+      <button data-val="unworked">Unworked Locations</button>
+      <button data-val="referrals">Referral Report</button>
+      <button data-val="leaderboard">Closing Ratio Leaderboard</button>
+      <button data-val="followups">Follow-Up Aging</button>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 id="report-title">Production Summary</h3>
+        <button class="btn btn-secondary btn-sm" id="export-btn">⬇ Export CSV</button>
+      </div>
+      <div class="card-body">
+        <p class="sub" id="report-desc" style="margin-bottom:14px;"></p>
+        <div class="table-wrap">
+          <table>
+            <thead id="report-head"></thead>
+            <tbody id="report-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/mock-data.js"></script>
+  <script src="js/app.js"></script>
+  <script>
+    Pulse.renderNav('reports.html');
+    const D = Pulse.data;
+    let currentReport = 'production';
+    let currentRange = 'month';
+    let customStart = null, customEnd = null;
+
+    function rangeFilter() { return { range: currentRange, customStart: customStart || undefined, customEnd: customEnd || undefined }; }
+
+    const REPORTS = {
+      production: {
+        title: 'Production Summary by Agent',
+        desc: 'Employees seen/closed, closing ratio, AP, and PPI (premium per interview) for every agent in the selected period.',
+        headers: ['Agent', 'Team', 'Region', 'Seen', 'Closed', 'Closing Ratio', 'Total AP', 'PPI'],
+        build() {
+          return D.users.filter(u => u.role === 'agent' || u.role === 'team_leader').map(u => {
+            const k = Pulse.computeKPIs(Pulse.filterEntries(Object.assign({ agentId: u.id }, rangeFilter())));
+            const team = D.teams.find(t => t.id === u.teamId);
+            return { Agent: u.name, Team: team ? team.name : '—', Region: u.region, Seen: k.seen, Closed: k.closed, 'Closing Ratio': Pulse.fmtPercent(k.closingRatio), 'Total AP': Pulse.fmtCurrency(k.totalAP), PPI: Pulse.fmtCurrency(k.ppe), _sort: k.totalAP };
+          }).filter(r => r.Seen > 0).sort((a, b) => b._sort - a._sort);
+        },
+      },
+      unworked: {
+        title: 'Unworked Locations',
+        desc: 'Currently-assigned locations with no logged activity yet in their assignment window — these need a visit before the window closes.',
+        headers: ['Location', 'Account', 'Region', 'Primary Agent', 'Secondary Agent', 'Window Ends', 'Days Left'],
+        build() {
+          return D.locations.filter(l => l.assignedAgentId).map(l => {
+            const agent = D.users.find(u => u.id === l.assignedAgentId);
+            const secondary = l.secondaryAgentId && D.users.find(u => u.id === l.secondaryAgentId);
+            const hasActivity = D.activityEntries.some(e => e.locationId === l.id);
+            const daysLeft = Pulse.daysUntil(l.assignmentEnd);
+            if (hasActivity || daysLeft < 0) return null;
+            const acc = D.accounts.find(a => a.id === l.accountId);
+            return { Location: l.name, Account: acc.name, Region: l.region, 'Primary Agent': agent ? agent.name : '—', 'Secondary Agent': secondary ? secondary.name : '—', 'Window Ends': Pulse.fmtDate(l.assignmentEnd), 'Days Left': daysLeft, _sort: daysLeft };
+          }).filter(Boolean).sort((a, b) => a._sort - b._sort);
+        },
+      },
+      referrals: {
+        title: 'Referral Report',
+        desc: 'All referrals generated in the selected period, with pipeline status.',
+        headers: ['Date', 'Agent', 'Type', 'Name', 'Contact', 'Status'],
+        build() {
+          const start = Pulse.rangeStart(currentRange, customStart);
+          const end = customEnd ? new Date(customEnd + 'T23:59:59') : new Date();
+          return D.referrals.filter(r => { const d = new Date(r.date + 'T00:00:00'); return d >= start && d <= end; }).map(r => {
+            const agent = D.users.find(u => u.id === r.agentId);
+            return { Date: Pulse.fmtDate(r.date), Agent: agent ? agent.name : '—', Type: r.type, Name: r.name, Contact: r.contact, Status: r.status, _sort: r.date };
+          }).sort((a, b) => a._sort < b._sort ? 1 : -1);
+        },
+      },
+      leaderboard: {
+        title: 'Closing Ratio Leaderboard',
+        desc: 'Agents ranked by closing ratio for the selected period (minimum 5 employees seen).',
+        headers: ['Rank', 'Agent', 'Team', 'Seen', 'Closed', 'Closing Ratio', 'Total AP'],
+        build() {
+          const rows = D.users.filter(u => u.role === 'agent' || u.role === 'team_leader').map(u => {
+            const k = Pulse.computeKPIs(Pulse.filterEntries(Object.assign({ agentId: u.id }, rangeFilter())));
+            const team = D.teams.find(t => t.id === u.teamId);
+            return { u, team, k };
+          }).filter(r => r.k.seen >= 5).sort((a, b) => b.k.closingRatio - a.k.closingRatio);
+          return rows.map((r, i) => ({ Rank: i + 1, Agent: r.u.name, Team: r.team ? r.team.name : '—', Seen: r.k.seen, Closed: r.k.closed, 'Closing Ratio': Pulse.fmtPercent(r.k.closingRatio), 'Total AP': Pulse.fmtCurrency(r.k.totalAP) }));
+        },
+      },
+      followups: {
+        title: 'Follow-Up Aging',
+        desc: 'Open follow-ups sorted by how long they have been outstanding.',
+        headers: ['Employee', 'Agent', 'Location', 'Logged', 'Days Open', 'Notes'],
+        build() {
+          return D.followUps.filter(f => f.status === 'Open').map(f => {
+            const agent = D.users.find(u => u.id === f.agentId);
+            const daysOpen = -Pulse.daysUntil(f.date);
+            return { Employee: f.employeeName, Agent: agent ? agent.name : '—', Location: f.locationName, Logged: Pulse.fmtDate(f.date), 'Days Open': daysOpen, Notes: f.notes || '—', _sort: daysOpen };
+          }).sort((a, b) => b._sort - a._sort);
+        },
+      },
+    };
+
+    function render() {
+      const cfg = REPORTS[currentReport];
+      document.getElementById('report-title').textContent = cfg.title;
+      document.getElementById('report-desc').textContent = cfg.desc;
+      const rows = cfg.build();
+      document.getElementById('report-head').innerHTML = '<tr>' + cfg.headers.map(h => `<th>${h}</th>`).join('') + '</tr>';
+      document.getElementById('report-body').innerHTML = rows.length ? rows.map(r => '<tr>' + cfg.headers.map(h => `<td class="${typeof r[h] === 'number' ? 'mono' : ''}">${r[h]}</td>`).join('') + '</tr>').join('')
+        : `<tr><td colspan="${cfg.headers.length}" class="empty-state">No data for this report in the selected period.</td></tr>`;
+      document.getElementById('export-btn').onclick = () => {
+        Pulse.downloadCSV(currentReport + '-report.csv', cfg.headers, rows);
+      };
+    }
+
+    document.querySelectorAll('#report-tabs button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#report-tabs button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentReport = btn.dataset.val;
+        render();
+      });
+    });
+    Pulse.mountRangeControl(document.getElementById('range-control'), {
+      initial: currentRange,
+      onChange(state) {
+        currentRange = state.range;
+        customStart = state.customStart;
+        customEnd = state.customEnd;
+        render();
+      },
+    });
+
+    render();
+  </script>
+</body>
+</html>

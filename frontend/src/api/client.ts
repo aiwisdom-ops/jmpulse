@@ -67,13 +67,16 @@ export function qs(params: Record<string, string | number | boolean | null | und
 
 export async function download(path: string, filename: string) {
   const res = await fetch(BASE + path, { credentials: 'same-origin' });
-  if (!res.ok) throw new ApiError(res.status, 'DOWNLOAD', 'Download failed.', null);
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    throw new ApiError(res.status, (data && data.code) || 'DOWNLOAD', (data && data.detail) || 'Download failed.', data);
+  }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
   document.body.appendChild(a); a.click(); a.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function newKey() {

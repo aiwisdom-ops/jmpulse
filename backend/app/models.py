@@ -191,6 +191,22 @@ class PdaProduct(Base, Audited, Versioned):
     pda_format: Mapped[PdaFormat] = relationship(back_populates="products")
 
 
+# ---------------- Carriers & products ----------------
+class Carrier(Base, Audited, Versioned):
+    __tablename__ = "carrier"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    name: Mapped[str] = mapped_column(String(100))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CarrierProduct(Base, Audited, Versioned):
+    __tablename__ = "carrier_product"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    carrier_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("carrier.id"))
+    name: Mapped[str] = mapped_column(String(100))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 # ---------------- Accounts & locations ----------------
 class Account(Base, Audited, Versioned):
     __tablename__ = "account"
@@ -236,6 +252,7 @@ class LocationAssignment(Base, Audited, Versioned):
     end_date: Mapped[date] = mapped_column(Date)
     target_ap: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     target_enrollments: Mapped[int | None] = mapped_column(Integer)
+    notes: Mapped[str | None] = mapped_column(Text)
     is_current: Mapped[bool] = mapped_column(Boolean, default=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_reason: Mapped[str | None] = mapped_column(String(40))
@@ -289,6 +306,8 @@ class ActivityEntry(Base, Audited, Versioned):
     pda_format: Mapped[PdaFormat] = relationship(lazy="joined")
     details: Mapped["PdaDetails | None"] = relationship(lazy="selectin", cascade="all, delete-orphan", uselist=False)
     product_lines: Mapped[list["PdaProductLine"]] = relationship(lazy="selectin", cascade="all, delete-orphan")
+    carrier_lines: Mapped[list["ActivityProductLine"]] = relationship(
+        lazy="selectin", cascade="all, delete-orphan", order_by="ActivityProductLine.sort_order")
     referrals: Mapped[list["Referral"]] = relationship(lazy="selectin", cascade="all, delete-orphan")
 
 
@@ -300,6 +319,10 @@ class PdaDetails(Base, Audited):
     employer_group_number: Mapped[str | None] = mapped_column(String(40))
     pda_region: Mapped[str | None] = mapped_column(String(10))
     deduction_start_date: Mapped[date | None] = mapped_column(Date)
+    union_name: Mapped[str | None] = mapped_column(String(60))
+    pda_date: Mapped[date | None] = mapped_column(Date)
+    pda_status: Mapped[str | None] = mapped_column(String(12))
+    signature_date: Mapped[date | None] = mapped_column(Date)
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
 
 
@@ -311,6 +334,19 @@ class PdaProductLine(Base, Audited):
     current_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     change_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
     product: Mapped[PdaProduct] = relationship(lazy="joined")
+
+
+class ActivityProductLine(Base, Audited):
+    """One carrier product on a Log Activity entry's Payroll Deduction table."""
+    __tablename__ = "activity_product_line"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    entry_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("activity_entry.id"))
+    carrier_product_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("carrier_product.id"))
+    carrier_name: Mapped[str] = mapped_column(String(100))
+    product_name: Mapped[str] = mapped_column(String(100))
+    current_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    change_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=0)
+    sort_order: Mapped[int] = mapped_column(SmallInteger, default=0)
 
 
 class Referral(Base, Audited, Versioned):

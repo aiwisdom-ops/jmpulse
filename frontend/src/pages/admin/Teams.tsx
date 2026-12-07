@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { del, get, getAll, patch, post } from '../../api/client';
 import { Shell } from '../../components/Shell';
-import { Field, FieldError, Loading, Modal, useConfirm } from '../../components/ui';
+import { Field, FieldError, IconAction, Loading, Modal, RowActions, useConfirm } from '../../components/ui';
 import { fmtCurrency } from '../../lib/format';
 import { Summary, useAction } from './common';
 
@@ -43,11 +42,11 @@ export default function Teams() {
                 <td><strong>{t.name}</strong></td><td className="muted">{t.regionName}</td>
                 <td>{t.leaders.length ? t.leaders.map((l: any) => <div key={l.id}>{l.name}</div>) : <span className="badge badge-amber">No leader</span>}</td>
                 <td className="mono">{t.memberCount}</td><td className="mono">{t.assignedLocations}</td><td className="mono">{fmtCurrency(t.totalAp30d)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <Link className="btn btn-ghost btn-sm" to={`/admin/agents?team=${t.id}`}>View members</Link>
-                  <button className="btn btn-secondary btn-sm" style={{ marginLeft: 4 }} onClick={() => setEdit(t)}>Edit</button>
-                  <button className="btn btn-secondary btn-sm" style={{ marginLeft: 4 }} onClick={() => remove(t)}>Delete</button>
-                </td>
+                <td><RowActions>
+                  <IconAction icon="users" tip="View members" label={`View members of ${t.name}`} to={`/admin/agents?team=${t.id}`} />
+                  <IconAction icon="edit" tip="Edit team" label={`Edit ${t.name}`} onClick={() => setEdit(t)} />
+                  <IconAction icon="trash" tone="danger" tip="Delete team" label={`Delete ${t.name}`} onClick={() => remove(t)} />
+                </RowActions></td>
               </tr>
             ))}
             {teams.data && !rows.length && <tr><td colSpan={7} className="empty-state">No teams match your filters.</td></tr>}

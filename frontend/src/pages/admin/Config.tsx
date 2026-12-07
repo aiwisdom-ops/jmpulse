@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { del, get, patch, post } from '../../api/client';
 import { Shell } from '../../components/Shell';
-import { Field, FieldError, Loading, Modal, useConfirm } from '../../components/ui';
+import { Field, FieldError, IconAction, Loading, Modal, RowActions, useConfirm } from '../../components/ui';
 import { useAction } from './common';
 import { fmtCurrency } from '../../lib/format';
 
@@ -30,13 +30,13 @@ export default function Config() {
                 <td><span className="mono"><strong>{c.key}</strong></span></td><td className="mono">{c.value}{c.key === 'COMPANY_AP_GOAL' && goal.data && <div className="faint" style={{ fontSize: 11.5, marginTop: 2 }}>
                   {fmtCurrency(goal.data.agentApGoal)} per agent · {goal.data.fieldUsers} agents &amp; team leaders</div>}</td><td className="muted">{c.description || '—'}</td>
                 <td>{c.isSystem ? <span className="badge badge-blue" title="Read by PULSE; the key can't be renamed or deleted">System</span> : <span className="badge badge-gray">Custom</span>}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setEdit(c)}>Edit</button>
-                  {!c.isSystem && <button className="btn btn-secondary btn-sm" style={{ marginLeft: 4 }} onClick={async () => {
+                <td><RowActions>
+                  <IconAction icon="edit" tip="Edit setting" label={`Edit ${c.key}`} onClick={() => setEdit(c)} />
+                  {!c.isSystem && <IconAction icon="trash" tone="danger" tip="Delete setting" label={`Delete ${c.key}`} onClick={async () => {
                     if (await confirm({ title: `Delete ${c.key}?`, body: 'This setting will be removed from the configuration.', confirmLabel: 'Delete Setting', danger: true }))
                       run(() => del(`/config/${c.key}`, c.version), `${c.key} deleted`);
-                  }}>Delete</button>}
-                </td>
+                  }} />}
+                </RowActions></td>
               </tr>
             ))}
             {cfg.data && !rows.length && <tr><td colSpan={5} className="empty-state">No settings match your search.</td></tr>}

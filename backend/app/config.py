@@ -23,6 +23,8 @@ class Settings:
         "PULSE_FIELD_KEY", "dev-only-key-change-me-0000000000000000000="))
     org_timezone: str = field(default_factory=lambda: os.getenv("PULSE_TZ", "America/New_York"))
     session_hours: int = field(default_factory=lambda: int(os.getenv("PULSE_SESSION_HOURS", "12")))
+    # "Keep me signed in on this device" on the login page
+    remember_days: int = field(default_factory=lambda: int(os.getenv("PULSE_REMEMBER_DAYS", "30")))
     cookie_secure: bool = field(default_factory=lambda: _bool("PULSE_COOKIE_SECURE", False))
     cors_origins: tuple[str, ...] = field(default_factory=lambda: tuple(
         o.strip() for o in os.getenv("PULSE_CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()))

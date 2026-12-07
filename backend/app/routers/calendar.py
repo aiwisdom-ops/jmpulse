@@ -235,25 +235,30 @@ def _assignable_by(ctx: Ctx, u: User | None) -> bool:
 def _apply(db: Session, ctx: Ctx, ev: CalendarEvent, body: EventIn, prev_ids: list[uuid.UUID] | None) -> None:
     t = body.type
     orig_type = ev.type if prev_ids is not None else None
+    # Any event can span several days: date is the first day, endDate the last (same start/end time each day).
+    last = body.endDate or body.date
+    if last < body.date:
+        raise bad_request("The last day must be on or after the first day.", "BAD_DATES")
+    if (last - body.date).days > 90:
+        raise bad_request("An event can span up to 90 days.", "BAD_DATES")
+    end_date = last if last != body.date else None
     if t == "timeoff":
-        last = body.endDate or body.date
-        if last < body.date:
-            raise bad_request("The last day must be on or after the first day.", "BAD_DATES")
-        ev.event_date, ev.end_date, ev.all_day, ev.start_time, ev.end_time = body.date, (last if last != body.date else None), True, None, None
+        ev.event_date, ev.end_date, ev.all_day, ev.start_time, ev.end_time = body.date, end_date, True, None, None
     else:
         if not body.start or not body.end:
             raise bad_request("Choose a start and end time.", "TIMES_REQUIRED")
         if body.end <= body.start:
             raise bad_request("The end time must be after the start time.", "BAD_TIMES")
-        ev.event_date, ev.end_date, ev.all_day, ev.start_time, ev.end_time = body.date, None, False, body.start, body.end
+        ev.event_date, ev.end_date, ev.all_day, ev.start_time, ev.end_time = body.date, end_date, False, body.start, body.end
     ev.type = t
     ev.notes = (body.notes or "").strip() or None
 
     if body.mode == "assign":
         if not (ctx.is_admin or ctx.is_leader):
             raise forbidden("Only admins and team leaders can assign work.")
-        if t not in WORK:
-            raise bad_request("Assigned work is an enrollment, follow-up or site visit.", "BAD_TYPE")
+        # Site visits are no longer offered when assigning work; existing ones can still be edited.
+        if t not in WORK or (t == "sitevisit" and orig_type != "sitevisit"):
+            raise bad_request("Assigned work is an enrollment or a follow-up.", "BAD_TYPE")
         a1 = db.get(User, body.agentId) if body.agentId else None
         if not a1:
             raise bad_request("Choose the agent to assign this work to.", "AGENT_REQUIRED")
@@ -295,12 +300,13 @@ def _apply(db: Session, ctx: Ctx, ev: CalendarEvent, body: EventIn, prev_ids: li
     if ctx.role == "agent":
         who = f"user:{ctx.id}"
     if who == "company":
-        if not (ctx.is_admin and t == "training"):
-            raise forbidden("Only admins can add company-wide training.")
+        # Company-wide events (no team, no attendees) show on everyone's calendar.
+        if not (ctx.is_admin and t in ("training", "other")):
+            raise forbidden("Only admins can add company-wide training or other events.")
         ev.team_id, ids = None, []
     elif who.startswith("team:"):
         tid = uuid.UUID(who[5:])
-        if not (ctx.is_admin or (ctx.is_leader and tid == ctx.team_id)) or t not in ("meeting", "training"):
+        if not (ctx.is_admin or (ctx.is_leader and tid == ctx.team_id)) or t not in ("meeting", "training", "other"):
             raise forbidden("You can't add events for that team.")
         if not db.get(Team, tid):
             raise bad_request("Unknown team.")

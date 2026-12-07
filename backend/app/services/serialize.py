@@ -74,7 +74,7 @@ def assignment(la: M.LocationAssignment | None, users: dict | None = None) -> di
             "primaryAgentName": getattr(users.get(la.primary_agent_id), "name", None),
             "secondaryAgentName": getattr(users.get(la.secondary_agent_id), "name", None),
             "startDate": iso(la.start_date), "endDate": iso(la.end_date),
-            "targetAp": iso(la.target_ap), "targetEnrollments": la.target_enrollments,
+            "targetAp": iso(la.target_ap), "targetEnrollments": la.target_enrollments, "notes": la.notes,
             "isCurrent": la.is_current, "version": la.version}
 
 
@@ -102,7 +102,12 @@ def entry(e: M.ActivityEntry, agent_name: str | None = None) -> dict:
         "pda": None if d is None else {
             "employeeExtId": d.employee_ext_id, "ssnLast4": mask_ssn4(bool(d.ssn_last4_enc)),
             "employerGroupNumber": d.employer_group_number, "pdaRegion": d.pda_region,
-            "deductionStartDate": iso(d.deduction_start_date)},
+            "deductionStartDate": iso(d.deduction_start_date), "union": d.union_name, "pdaDate": iso(d.pda_date),
+            "pdaStatus": d.pda_status, "signatureDate": iso(d.signature_date)},
+        "productLines": [{"carrierProductId": sid(p.carrier_product_id), "carrier": p.carrier_name,
+                          "product": p.product_name, "currentDeduction": float(p.current_deduction),
+                          "changeDeduction": float(p.change_deduction),
+                          "total": float(p.current_deduction + p.change_deduction)} for p in e.carrier_lines],
         "products": [{"productId": sid(p.product_id), "product": p.product.name,
                       "currentDeduction": float(p.current_deduction), "changeDeduction": float(p.change_deduction),
                       "total": float(p.current_deduction + p.change_deduction)} for p in e.product_lines],

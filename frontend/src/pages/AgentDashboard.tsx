@@ -5,7 +5,7 @@ import { get, post, put, qs } from '../api/client';
 import { useMe } from '../auth';
 import { Shell, useAssignedWork } from '../components/Shell';
 import { ErrorBox, KpiGrid, Loading, useToast } from '../components/ui';
-import { daysBetween, fmtCurrency, fmtDate, fmtDow, fmtNumber, fmtPercent, fmtTime, parseISO } from '../lib/format';
+import { carriersOf, daysBetween, fmtCurrency, fmtDate, fmtDow, fmtNumber, fmtPercent, fmtTime, parseISO } from '../lib/format';
 
 const STATUS_BADGE: Record<string, string> = { Enrolled: 'badge-green', Waived: 'badge-gray', 'Follow-Up': 'badge-amber' };
 
@@ -177,7 +177,7 @@ export default function AgentDashboard() {
               <tr key={e.id}>
                 <td className="mono muted">{fmtDate(e.date)}</td><td>{e.employeeName}</td><td className="muted">{e.locationName}</td>
                 <td><span className={'badge ' + STATUS_BADGE[e.status]}>{e.status}</span></td>
-                <td className="muted">{e.carrier || '—'}</td><td className="mono">{e.totalAp ? fmtCurrency(e.totalAp) : '—'}</td>
+                <td className="muted">{carriersOf(e) || '—'}</td><td className="mono">{e.totalAp ? fmtCurrency(e.totalAp) : '—'}</td>
               </tr>
             ))}
             {recent.data && !recent.data.items.length && <tr><td colSpan={6} className="empty-state">No activity yet.</td></tr>}

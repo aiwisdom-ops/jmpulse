@@ -197,3 +197,38 @@
     .time-row { grid-template-columns: 1fr 1fr; }
     .time-row .field-group:first-child { grid-column: span 2; }
   }
+
+/* ---------------- Log Activity (meeting details, Payroll Deduction / PDA, signed authorization) ---------------- */
+.la-form { display: flex; flex-direction: column; gap: 16px; margin-bottom: 28px; }
+.la-card { padding: 18px 20px; }
+.la-card-accent { border-top: 3px solid var(--accent); }
+.la-title { font-size: 16px; font-weight: 700; color: var(--accent-dark); margin: 0 0 14px; }
+.la-title-lg { font-size: 19px; margin-bottom: 10px; }
+.la-grid { display: grid; gap: 14px 16px; }
+.la-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 980px) { .la-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .la-grid-4 { grid-template-columns: 1fr; } }
+.la-form .segmented { display: flex; width: 100%; }
+.la-form .segmented button { flex: 1; padding: 9px 8px; }
+.la-strip { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: center; margin-top: 16px; padding: 9px 12px;
+  background: var(--accent-bg); border-radius: 8px; font-size: 12.5px; color: var(--accent-dark); }
+.la-strip b { font-weight: 700; }
+.la-strip.la-ap { font-size: 13px; }
+.la-strip.la-ap b { font-size: 14px; }
+.la-inline-select { width: auto !important; padding: 2px 6px !important; font-size: 12.5px !important; font-weight: 700; color: var(--accent-dark) !important;
+  background: transparent !important; border: 1px solid transparent !important; border-radius: 6px; }
+.la-inline-select:hover, .la-inline-select:focus { border-color: var(--accent) !important; }
+.la-readonly { background: var(--accent-bg) !important; color: var(--text) !important; }
+.la-table-wrap { margin-top: 16px; border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+.la-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.la-table th { background: var(--accent-bg); color: var(--accent-dark); text-transform: none; letter-spacing: 0; font-size: 12.5px; padding: 10px; }
+.la-table td { padding: 8px 10px; }
+.la-table .num { text-align: right; }
+.la-table select { min-width: 150px; }
+.la-table tfoot td { background: var(--accent-bg); color: var(--accent-dark); font-weight: 700; border-bottom: none; }
+.la-money { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); padding: 0 8px; width: 120px; }
+.la-money span { color: var(--text-faint); font-size: 13px; }
+.la-money input { border: none !important; outline: none !important; background: transparent !important; padding: 8px 0 !important; text-align: right; width: 100%; }
+.la-money:focus-within { border-color: var(--accent); outline: 2px solid var(--accent-bg); }
+.la-money.up input { color: var(--green); }
+.la-money.down input { color: var(--red); }

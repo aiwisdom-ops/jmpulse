@@ -101,6 +101,12 @@ def annualized_premium(status: str, is_generic: bool, frequency: str | None,
     return (per_period * n).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def newly_written(changes: Iterable) -> Decimal:
+    """Payroll Deduction table: premium newly written per pay period = the sum of the increases.
+    Existing deductions (no change) and decreases or stops are left out."""
+    return sum((max(Decimal("0"), _money(c)) for c in changes), Decimal("0")).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 # ---------------------------------------------------------------- §5.3 KPIs
 @dataclass(frozen=True)
 class Kpis:

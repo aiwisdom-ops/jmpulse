@@ -1,4 +1,5 @@
 import { createContext, InputHTMLAttributes, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { fmtDate, isoLocal, parseUS } from '../lib/format';
 
 // ---------------- Icons (same paths as the mockup) ----------------
@@ -25,12 +26,35 @@ const ICON_PATHS: Record<string, string> = {
   sun: '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.4 4.4l1.7 1.7M17.9 17.9l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.4 19.6l1.7-1.7M17.9 6.1l1.7-1.7"/>',
   moon: '<path d="M20.5 13.4A8.5 8.5 0 1 1 10.6 3.5a6.8 6.8 0 0 0 9.9 9.9Z"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  trend: '<path d="M4 4v16h16"/><path d="M7 15l4-4 3 3 5-6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  arrowright: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  download: '<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>',
+  xcircle: '<circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/>',
+  trash: '<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M9 7V4h6v3"/>',
+  ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+  power: '<path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
   eyeoff: '<path d="M9.9 5.2A9.6 9.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.9 3.8"/><path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.4"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/>',
 };
 
 export function Icon({ name }: { name: string }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"
     strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ICON_PATHS[name] || '' }} />;
+}
+
+/** Icon-only row action with a tooltip (data-tip) and an accessible label. Pass `to` for a link. */
+export function IconAction({ icon, tip, label, onClick, to, tone }: {
+  icon: string; tip: string; label?: string; onClick?: () => void; to?: string; tone?: 'danger' | 'ok';
+}) {
+  const cls = 'row-icon-btn' + (tone === 'danger' ? ' warn' : tone === 'ok' ? ' ok' : '');
+  if (to) return <Link className={cls} to={to} data-tip={tip} aria-label={label || tip}><Icon name={icon} /></Link>;
+  return <button type="button" className={cls} data-tip={tip} aria-label={label || tip} onClick={onClick}><Icon name={icon} /></button>;
+}
+
+/** Right-aligned group of IconActions for the last column of a table row. */
+export function RowActions({ children }: { children: ReactNode }) {
+  return <div className="row-actions">{children}</div>;
 }
 
 /** A date field that always reads mm/dd/yyyy, whatever the browser's language. Type it, or pick it from the calendar.
@@ -76,15 +100,14 @@ export function PasswordInput(props: Omit<InputHTMLAttributes<HTMLInputElement>,
   </div>;
 }
 
-export function BrandMark() {
-  return (
-    <svg viewBox="0 0 80 80" aria-hidden="true">
-      <circle cx="40" cy="40" r="37" fill="none" stroke="currentColor" strokeWidth="3.2" />
-      <path d="M15 33 Q40 4 65 33" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-      <text x="40" y="54" textAnchor="middle" fontFamily="Cinzel, Georgia, 'Times New Roman', serif" fontSize="27"
-        fontWeight="600" style={{ fill: 'var(--mark-ink, currentColor)' }}>JM</text>
-    </svg>
-  );
+/** The JM Benefits emblem (files in public/brand). "auto" follows the light/dark theme; "dark" always uses the
+ *  dark artwork, for surfaces that are dark in both themes (the login hero). */
+export function BrandMark({ variant = 'auto' }: { variant?: 'auto' | 'dark' }) {
+  if (variant === 'dark') return <img className="brand-img brand-img-tile" src="/brand/mark-dark.png" alt="" aria-hidden="true" />;
+  return <>
+    <img className="brand-img brand-img-light" src="/brand/mark-light.png" alt="" aria-hidden="true" />
+    <img className="brand-img brand-img-dark brand-img-tile" src="/brand/mark-dark.png" alt="" aria-hidden="true" />
+  </>;
 }
 
 // ---------------- Toast ----------------

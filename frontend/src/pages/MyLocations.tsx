@@ -92,7 +92,9 @@ export default function MyLocations() {
               {rows.map((r: any) => (
                 <tr key={r.id}>
                   <td><strong>{r.name}</strong><div className="muted" style={{ fontSize: 12.5 }}>{r.accountName}</div>
-                    {r.address && <div className="loc-addr">{r.address} · <a href={mapsUrl(r.address)} target="_blank" rel="noopener noreferrer">Directions ↗</a></div>}</td>
+                    {r.address && <div className="loc-addr">{r.address} · <a href={mapsUrl(r.address)} target="_blank" rel="noopener noreferrer">Directions ↗</a></div>}
+                    {r.assignment.notes && <div style={{ fontSize: 12.5, marginTop: 6, padding: '6px 8px', borderLeft: '3px solid var(--accent)', background: 'var(--accent-bg)', borderRadius: 4, whiteSpace: 'pre-wrap' }}>
+                      <strong>Note from admin:</strong> {r.assignment.notes}</div>}</td>
                   <td><span className={'badge ' + (r.myRole === 'primary' ? 'badge-blue' : 'badge-gray')}>{r.myRole === 'primary' ? 'Primary' : 'Secondary'}</span>
                     {r.partnerName && <div className="muted" style={{ fontSize: 12, marginTop: 4, whiteSpace: 'nowrap' }}>with {r.partnerName}</div>}</td>
                   <td className="mono muted" style={{ fontSize: 12.5 }}>{fmtDate(r.assignment.startDate)} –<br />{fmtDate(r.assignment.endDate)}</td>
@@ -164,6 +166,10 @@ function LocationModal({ loc, onClose }: { loc: any; onClose: () => void }) {
     <Modal open={!!loc} title={loc?.name || ''} onClose={onClose} wide
       footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>Save</button></>}>
       <p className="sub">{loc?.accountName} · {loc?.regionName}</p>
+      {loc?.assignment?.notes && <div className="field-group"><label>Note from your administrator</label>
+        <div style={{ fontSize: 13.5, padding: '8px 10px', borderLeft: '3px solid var(--accent)', background: 'var(--accent-bg)', borderRadius: 4, whiteSpace: 'pre-wrap' }}>{loc.assignment.notes}</div></div>}
+      {(loc?.contactEmail || loc?.totalStaff != null) && <p className="muted" style={{ fontSize: 13 }}>
+        {[loc.contactEmail && 'Email: ' + loc.contactEmail, loc.totalStaff != null && loc.totalStaff + ' employees'].filter(Boolean).join(' · ')}</p>}
       <Field label="Location Status" htmlFor="loc-status" hint={LOC_STATUS_HINT[f.locationStatus]}>
         <select id="loc-status" value={f.locationStatus || ''} onChange={e => setF({ ...f, locationStatus: e.target.value })}>{LOCATION_STATUSES.map(s => <option key={s}>{s}</option>)}</select></Field>
       <Field label="Address" htmlFor="loc-address" hint={f.address ? <a href={mapsUrl(f.address)} target="_blank" rel="noopener noreferrer">Directions ↗</a> : undefined}>

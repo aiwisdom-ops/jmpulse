@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { del, get, patch, post } from '../../api/client';
 import { Shell } from '../../components/Shell';
-import { Field, FieldError, Loading, Modal, useConfirm } from '../../components/ui';
+import { Field, FieldError, IconAction, Loading, Modal, RowActions, useConfirm } from '../../components/ui';
 import { Summary, useAction } from './common';
 
 const usageText = (u: any) => [u.teams && `${u.teams} team${u.teams === 1 ? '' : 's'}`, u.accounts && `${u.accounts} account${u.accounts === 1 ? '' : 's'}`,
@@ -38,9 +38,9 @@ export default function Regions() {
               <tr key={r.id}>
                 <td><span className="badge badge-gray mono">{r.code}</span></td><td><strong>{r.name}</strong></td>
                 <td className="mono">{r.usage.teams}</td><td className="mono">{r.usage.accounts}</td><td className="mono">{r.usage.locations}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setEdit(r)}>Edit</button>
-                  <button className="btn btn-secondary btn-sm" style={{ marginLeft: 4 }} onClick={() => remove(r)}>Delete</button></td>
+                <td><RowActions>
+                  <IconAction icon="edit" tip="Edit region" label={`Edit ${r.name}`} onClick={() => setEdit(r)} />
+                  <IconAction icon="trash" tone="danger" tip="Delete region" label={`Delete ${r.name}`} onClick={() => remove(r)} /></RowActions></td>
               </tr>
             ))}
             {regions.data && !rows.length && <tr><td colSpan={6} className="empty-state">{list.length ? 'No regions match your search.' : 'No regions yet. Add your first region.'}</td></tr>}

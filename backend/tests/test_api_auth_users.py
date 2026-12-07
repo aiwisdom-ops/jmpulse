@@ -294,3 +294,14 @@ def test_client_ip_ignores_forged_forwarded_for(monkeypatch):
     assert auth._client_ip(req("6.6.6.6, 203.0.113.9")) == "203.0.113.9"   # forged first entry ignored
     assert auth._client_ip(req("203.0.113.9")) == "203.0.113.9"
     assert auth._client_ip(req()) == "10.0.1.5"
+
+
+def test_login_keep_me_signed_in(world):
+
+    u = world.user("Ann Agent", team=world.team())
+    api = Api()
+    r = api.c.post("/api/v1/auth/login", json={"email": u.email, "password": PW, "remember": False})
+    assert r.status_code == 200, r.text
+    assert "max-age" not in r.headers["set-cookie"].lower()          # ends when the browser closes
+    r = api.c.post("/api/v1/auth/login", json={"email": u.email, "password": PW, "remember": True})
+    assert f"max-age={30 * 24 * 3600}" in r.headers["set-cookie"].lower()

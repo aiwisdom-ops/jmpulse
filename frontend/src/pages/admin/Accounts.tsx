@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { del, get, getAll, patch, post } from '../../api/client';
 import { Shell } from '../../components/Shell';
-import { Field, FieldError, Loading, Modal, PillTabs, useConfirm } from '../../components/ui';
+import { Field, FieldError, IconAction, Loading, Modal, PillTabs, RowActions, useConfirm } from '../../components/ui';
 import { StatusBadge, Summary, useAction } from './common';
 
 const TYPES = ['School District', 'Union', 'Business', 'Other'];
@@ -60,11 +60,13 @@ export default function Accounts() {
                   onChange={e => { const f = fmts.find((x: any) => x.id === e.target.value); run(() => patch(`/accounts/${a.id}`, { pdaFormatId: e.target.value }, a.version), `${a.name} now uses the ${f?.code} PDA format in Log Activity`); }}>
                   {fmts.map((f: any) => <option key={f.id} value={f.id}>{f.code}</option>)}</select></td>
                 <td className="mono">{a.locationCount}</td><td><StatusBadge s={a.status} /></td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setRename(a)}>Rename</button>
-                  <button className={'btn btn-sm ' + (a.status === 'Active' ? 'btn-secondary' : 'btn-primary')} style={{ marginLeft: 6 }} onClick={() => toggle(a)}>{a.status === 'Active' ? 'Disable' : 'Enable'}</button>
-                  <button className="btn btn-danger btn-sm" style={{ marginLeft: 6 }} onClick={() => remove(a)}>Delete</button>
-                </td>
+                <td><RowActions>
+                  <IconAction icon="edit" tip="Rename account" label={`Rename ${a.name}`} onClick={() => setRename(a)} />
+                  {a.status === 'Active'
+                    ? <IconAction icon="ban" tone="danger" tip="Disable account" label={`Disable ${a.name}`} onClick={() => toggle(a)} />
+                    : <IconAction icon="power" tone="ok" tip="Enable account" label={`Enable ${a.name}`} onClick={() => toggle(a)} />}
+                  <IconAction icon="trash" tone="danger" tip="Delete account" label={`Delete ${a.name}`} onClick={() => remove(a)} />
+                </RowActions></td>
               </tr>
             ))}
             {accounts.data && !rows.length && <tr><td colSpan={7} className="empty-state">No accounts match your filters.</td></tr>}

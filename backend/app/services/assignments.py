@@ -45,7 +45,7 @@ def replace(db: Session, la: LocationAssignment, reason: str, actor: uuid.UUID |
     end(db, la, reason, actor)
     fields = dict(location_id=la.location_id, primary_agent_id=la.primary_agent_id,
                   secondary_agent_id=la.secondary_agent_id, start_date=la.start_date, end_date=la.end_date,
-                  target_ap=la.target_ap, target_enrollments=la.target_enrollments)
+                  target_ap=la.target_ap, target_enrollments=la.target_enrollments, notes=la.notes)
     fields.update(changes)
     new = LocationAssignment(**fields, is_current=True, created_by=actor, updated_by=actor)
     db.add(new)

@@ -57,7 +57,9 @@ export default function Assignment() {
                 <td><input type="checkbox" aria-label={`Select ${r.name}`} disabled={r.statusKey === 'disabled'} checked={checked.has(r.id)}
                   onChange={e => { const n = new Set(checked); e.target.checked ? n.add(r.id) : n.delete(r.id); setChecked(n); }} /></td>
                 <td><strong>{r.name}</strong><div className="muted" style={{ fontSize: 12.5 }}>{r.name.startsWith(r.accountName) ? '' : r.accountName + ' · '}{r.regionName}</div></td>
-                <td><AgentsCell a={r.assignment} /></td>
+                <td><AgentsCell a={r.assignment} />
+                  {r.assignment?.notes && <div className="faint" style={{ fontSize: 12, marginTop: 4, maxWidth: 260, whiteSpace: 'pre-wrap' }} title={r.assignment.notes}>
+                    Note: {r.assignment.notes.length > 80 ? r.assignment.notes.slice(0, 80) + '…' : r.assignment.notes}</div>}</td>
                 <td className="mono muted" style={{ whiteSpace: 'nowrap', fontSize: 12.5 }}>{r.assignment ? <>{fmtDate(r.assignment.startDate)} –<br />{fmtDate(r.assignment.endDate)}</> : '—'}
                   <div className="faint" style={{ marginTop: 3 }}>Last visit: {r.activity?.lastVisit ? fmtDate(r.activity.lastVisit) : 'never'}</div></td>
                 <td>{r.assignment ? <TargetCell p={r.activity?.progress} /> : <span className="faint">—</span>}</td>
@@ -86,12 +88,15 @@ function AssignModal({ ids, items, agents, onClose, onDone }: { ids: string[]; i
     secondary: single && active(single.assignment?.secondaryAgentId) ? single.assignment.secondaryAgentId : '',
     start: me.today, end: isoLocal(addDays(parseISO(me.today), 21)),
     targetAp: single?.assignment?.targetAp ? String(single.assignment.targetAp) : '', targetEn: single?.assignment?.targetEnrollments ? String(single.assignment.targetEnrollments) : '',
+    notes: single?.assignment?.notes || '',
   });
   const [err, setErr] = useState('');
   const save = async () => {
     if (f.secondary && f.secondary === f.primary) return setErr('Primary and secondary agent must be different people.');
     const body = { locationIds: ids, primaryAgentId: f.primary, secondaryAgentId: f.secondary || null, startDate: f.start, endDate: f.end,
-      targetAp: f.targetAp ? Number(f.targetAp) : null, targetEnrollments: f.targetEn ? Number(f.targetEn) : null };
+      targetAp: f.targetAp ? Number(f.targetAp) : null, targetEnrollments: f.targetEn ? Number(f.targetEn) : null,
+      // On a bulk assign, a blank box keeps each location's existing notes.
+      notes: single || f.notes.trim() ? f.notes : null };
     const r = await run(() => post('/assignments', body, null, key), ids.length > 1 ? `${ids.length} locations assigned` : 'Location assigned', { onError: e => { setErr(e.message); return true; } });
     if (r) onDone();
   };
@@ -119,6 +124,11 @@ function AssignModal({ ids, items, agents, onClose, onDone }: { ids: string[]; i
       </div>
       <p className="hint">{single ? "Optional. Agent's progress toward this target shows on Location Assignment and on their My Locations page."
         : `Optional. Applies to each of the ${ids.length} selected locations. Leave blank to keep each location's current target.`}</p>
+      <Field label={<>Notes for the Agent(s) <span className="hint">(optional)</span></>} htmlFor="m-notes">
+        <textarea id="m-notes" maxLength={4000} placeholder="What the agents should know before visiting: who to ask for, best times, products to focus on…"
+          value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} /></Field>
+      <p className="hint">{single ? 'The assigned agents see these notes on their My Locations page.'
+        : `Applies to each of the ${ids.length} selected locations. Leave blank to keep each location's current notes.`}</p>
       <FieldError msg={err} />
     </Modal>
   );

@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 import { get, post, qs } from '../api/client';
 import { useMe } from '../auth';
 import { Shell } from '../components/Shell';
-import { DateInput, FieldError, Modal, PillTabs, useToast } from '../components/ui';
-import { fmtCurrency, fmtDate, fmtDateTime } from '../lib/format';
+import { DateInput, FieldError, IconAction, Modal, PillTabs, RowActions, useToast } from '../components/ui';
+import { carriersOf, fmtCurrency, fmtDate, fmtDateTime } from '../lib/format';
 
 /** My Activity: every entry the signed-in agent has logged, newest first. Search, edit, or cancel with a reason. */
 const STATUS_BADGE: Record<string, string> = { Enrolled: 'badge-green', Waived: 'badge-gray', 'Follow-Up': 'badge-amber' };
@@ -84,7 +84,7 @@ export default function MyActivity() {
                       <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>was {e.status}</div></>
                     : <span className={'badge ' + (STATUS_BADGE[e.status] || 'badge-gray')}>{e.status}</span>}
                 </td>
-                <td className="muted">{e.status === 'Enrolled' ? <>{e.carrier}<div className="faint" style={{ fontSize: 12 }}>{e.deductionFrequency}</div></> : '—'}</td>
+                <td className="muted">{e.status === 'Enrolled' ? <>{carriersOf(e)}<div className="faint" style={{ fontSize: 12 }}>{e.deductionFrequency}</div></> : '—'}</td>
                 <td className="mono act-strike">{e.totalAp ? fmtCurrency(e.totalAp) : '—'}</td>
                 <td>{e.referralCount ? <span className="badge badge-blue">{e.referralCount}</span> : <span className="faint">—</span>}</td>
                 <td className="act-notes">
@@ -94,10 +94,10 @@ export default function MyActivity() {
                     : e.notes ? <span className="act-clamp" title={e.notes}>{e.notes}</span> : <span className="faint">—</span>}
                 </td>
                 <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
-                  {e.canChange ? <>
-                    <Link to={`/my-activity/${e.id}/edit`} className="btn btn-secondary btn-sm">Edit</Link>
-                    <button className="btn btn-danger btn-sm" style={{ marginLeft: 6 }} onClick={() => setCancelling(e)}>Cancel</button>
-                  </> : !e.cancelled && <span className="faint" style={{ fontSize: 12 }}
+                  {e.canChange ? <RowActions>
+                    <IconAction icon="edit" tip="Edit entry" to={`/my-activity/${e.id}/edit`} />
+                    <IconAction icon="xcircle" tone="danger" tip="Cancel entry" onClick={() => setCancelling(e)} />
+                  </RowActions> : !e.cancelled && <span className="faint" style={{ fontSize: 12 }}
                     title={`Entries can be edited or cancelled for ${windowDays} days after the meeting date.`}>Locked</span>}
                 </td>
               </tr>
@@ -118,7 +118,7 @@ export default function MyActivity() {
   );
 }
 
-function CancelEntry({ entry, onClose }: { entry: any; onClose: () => void }) {
+export function CancelEntry({ entry, onClose }: { entry: any; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [reason, setReason] = useState('');
@@ -143,7 +143,7 @@ function CancelEntry({ entry, onClose }: { entry: any; onClose: () => void }) {
         <strong>{entry.employeeName}</strong> · {entry.status}{entry.totalAp ? ` · ${fmtCurrency(entry.totalAp)} AP` : ''}<br />
         {fmtDate(entry.date)} · {entry.locationName}
       </p>
-      <p className="sub">The entry will no longer count toward your numbers. It stays on My Activity marked Cancelled, with your reason.</p>
+      <p className="sub">The entry will no longer count toward the numbers. It stays listed, marked Cancelled, with your reason.</p>
       <div className="field-group">
         <label htmlFor="cancel-reason">Reason for cancelling</label>
         <textarea id="cancel-reason" maxLength={500} rows={3} placeholder="e.g. Duplicate entry, logged at the wrong location"

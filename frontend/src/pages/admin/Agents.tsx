@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { get, getAll, patch, post, put } from '../../api/client';
 import { useMe } from '../../auth';
 import { Shell } from '../../components/Shell';
-import { DateInput, Field, FieldError, Loading, Modal, PasswordInput, PillTabs, useConfirm } from '../../components/ui';
+import { DateInput, Field, FieldError, IconAction, Loading, Modal, PasswordInput, PillTabs, RowActions, useConfirm } from '../../components/ui';
 import { fmtDate } from '../../lib/format';
 import { csvTemplate, useImport } from './DataImport';
 import { StatusBadge, Summary, useAction } from './common';
@@ -83,12 +83,14 @@ export default function Agents() {
                 <td className="muted">{u.teamName || '—'}</td><td className="muted">{u.regionName || '—'}</td>
                 <td><span className={'badge ' + (u.role === 'admin' ? 'badge-blue' : u.role === 'team_leader' ? 'badge-green' : 'badge-gray')}>{ROLE_LABEL[u.role]}</span></td>
                 <td className="mono muted">{fmtDate(u.startDate)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>{pwBadge(u.passwordStatus)}{!mine && <button className="btn btn-ghost btn-sm" style={{ padding: '4px 6px', marginLeft: 4 }} onClick={() => setReset(u)}>Reset</button>}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{pwBadge(u.passwordStatus)}{!mine && <span style={{ marginLeft: 6 }}><IconAction icon="key" tip="Reset password" label={`Reset password for ${u.name}`} onClick={() => setReset(u)} /></span>}</td>
                 <td><StatusBadge s={u.status} /></td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  <button className="btn btn-secondary btn-sm" onClick={() => setEdit(u)}>Edit</button>
-                  {!mine && <button className={'btn btn-sm ' + (u.status === 'Active' ? 'btn-secondary' : 'btn-primary')} style={{ marginLeft: 6 }} onClick={() => toggle(u)}>{u.status === 'Active' ? 'Disable' : 'Enable'}</button>}
-                </td>
+                <td><RowActions>
+                  <IconAction icon="edit" tip="Edit user" label={`Edit ${u.name}`} onClick={() => setEdit(u)} />
+                  {!mine && (u.status === 'Active'
+                    ? <IconAction icon="ban" tone="danger" tip="Disable user" label={`Disable ${u.name}`} onClick={() => toggle(u)} />
+                    : <IconAction icon="power" tone="ok" tip="Enable user" label={`Enable ${u.name}`} onClick={() => toggle(u)} />)}
+                </RowActions></td>
               </tr>;
             })}
             {users.data && !rows.length && <tr><td colSpan={8} className="empty-state">No users match your filters.</td></tr>}

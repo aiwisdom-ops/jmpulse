@@ -214,9 +214,10 @@ def test_act10_no_assigned_locations_and_wrong_date(world):
     assert api.post("/activity-entries", body).json()["code"] == "NOT_ASSIGNED_ON_DATE"
 
 
-def test_admin_cannot_log_activity(world):
+def test_admin_can_log_activity(world):
+    """Changed 2026-12-06: admins can log activity at any location (it was 403 before)."""
     _, _, acc, loc, fmt = _bcsb_setup(world)
-    assert as_user(world.admin).post("/activity-entries", _pda_body(acc, loc, fmt)).status_code == 403
+    assert as_user(world.admin).post("/activity-entries", _pda_body(acc, loc, fmt)).status_code == 201
 
 
 def test_act11_edit_window(world):
@@ -486,3 +487,144 @@ def test_rpt_csv_export_no_ssn(world):
     assert "Alyssa Johnson" in r.text and "1234" not in r.text
     for name in ("leaderboard", "unworked", "referrals", "followups"):
         assert api.get(f"/reports/{name}").status_code == 200
+
+
+def test_cal_admin_other_event_for_everyone_and_multi_day(world):
+    t, t2 = world.team(), world.team("Metro Team")
+    a1, a2 = world.user("Ann Agent", team=t), world.user("Bea Agent", team=t2)
+    lead = world.user("Lee Leader", role="team_leader", team=t)
+    api = as_user(world.admin)
+    first, last = TODAY + timedelta(days=1), TODAY + timedelta(days=3)
+    body = {"mode": "event", "type": "other", "who": "company", "title": "Company offsite",
+            "date": first.isoformat(), "endDate": last.isoformat(), "start": "09:00", "end": "17:00"}
+    ev = api.post("/events", body).json()
+    assert ev["teamId"] is None and ev["userIds"] == [] and ev["endDate"] == last.isoformat() and not ev["allDay"]
+    # Everyone sees it on every day it spans
+    for u in (a1, a2, lead):
+        for d in (first, TODAY + timedelta(days=2), last):
+            items = as_user(u).get(f"/events?from={d.isoformat()}&to={d.isoformat()}").json()["items"]
+            assert str(ev["id"]) in {e["id"] for e in items}
+    # Only admins add company-wide "other"
+    assert as_user(lead).post("/events", body).status_code == 403
+    assert api.post("/events", {**body, "endDate": TODAY.isoformat()}).json()["code"] == "BAD_DATES"
+
+
+def test_cal_assign_site_visit_no_longer_offered(world):
+    t = world.team()
+    agent = world.user("Ann Agent", team=t)
+    loc = world.location(world.account())
+    api = as_user(world.admin)
+    body = {"mode": "assign", "type": "sitevisit", "agentId": str(agent.id), "locationId": str(loc.id),
+            "date": TODAY.isoformat(), "start": "09:00", "end": "10:00"}
+    assert api.post("/events", body).json()["code"] == "BAD_TYPE"
+    old = world.event("sitevisit", [agent], assigned_by=world.admin, loc=loc)
+    assert api.patch(f"/events/{old.id}", body).status_code == 200   # existing site visits stay editable
+
+
+def test_admin_location_details_on_add_and_edit(world):
+    acc = world.account()
+    api = as_user(world.admin)
+    body = {"accountId": str(acc.id), "name": "Northwood Elementary", "address": "1 Main St, Miami, FL",
+            "contactPhone": "305-555-0100", "totalStaff": 85, "contactName": "Pat Lee", "contactEmail": "pat@school.example"}
+    loc = api.post("/locations", body).json()
+    assert (loc["address"], loc["contactName"], loc["contactPhone"], loc["contactEmail"], loc["totalStaff"]) == \
+        ("1 Main St, Miami, FL", "Pat Lee", "305-555-0100", "pat@school.example", 85)
+    assert api.post("/locations", {**body, "name": "X", "contactEmail": "nope"}).json()["code"] == "BAD_EMAIL"
+    assert api.post("/locations", {**body, "name": "Y", "totalStaff": -1}).json()["code"] == "BAD_EMPLOYEES"
+    r = api.patch(f"/locations/{loc['id']}", {"name": "Northwood Elem", "contactName": "", "totalStaff": 90}).json()
+    assert r["name"] == "Northwood Elem" and r["contactName"] is None and r["totalStaff"] == 90
+    assert r["address"] == "1 Main St, Miami, FL"   # fields not sent stay as they were
+    agent = world.user("Ann Agent", team=world.team())
+    assert as_user(agent).patch(f"/locations/{loc['id']}", {"totalStaff": 1}).status_code == 403
+
+
+def test_assignment_notes_for_agents(world):
+    t = world.team()
+    agent = world.user("Ann Agent", team=t)
+    acc = world.account()
+    l1, l2 = world.location(acc), world.location(acc, "Second Site")
+    api = as_user(world.admin)
+    base = {"primaryAgentId": str(agent.id), "startDate": TODAY.isoformat()}
+    api.post("/assignments", {**base, "locationIds": [str(l1.id)], "notes": " Ask for Ms. Diaz at the front desk "})
+    mine = {x["id"]: x for x in as_user(agent).get("/locations/mine").json()["items"]}
+    assert mine[str(l1.id)]["assignment"]["notes"] == "Ask for Ms. Diaz at the front desk"
+    # Bulk assign with no notes keeps each location's notes
+    api.post("/assignments", {**base, "locationIds": [str(l1.id), str(l2.id)]})
+    board = {x["id"]: x for x in api.get("/assignments").json()["items"]}
+    assert board[str(l1.id)]["assignment"]["notes"] == "Ask for Ms. Diaz at the front desk"
+    assert board[str(l2.id)]["assignment"]["notes"] is None
+
+
+def test_log_activity_payroll_deduction_rows(world):
+    _, agent, acc, loc, _ = _bcsb_setup(world)
+    admin = as_user(world.admin)
+    chubb = admin.post("/carriers", {"name": "Chubb"}).json()
+    aflac = admin.post("/carriers", {"name": "Aflac"}).json()
+    accident = admin.post(f"/carriers/{chubb['id']}/products", {"name": "Accident"}).json()
+    term = admin.post(f"/carriers/{chubb['id']}/products", {"name": "LifeTime Benefit Term"}).json()
+    ghi = admin.post(f"/carriers/{aflac['id']}/products", {"name": "Group Hospital Indemnity"}).json()
+    api = as_user(agent)
+    opts = api.get("/activity/options").json()
+    assert [c["name"] for c in opts["carriers"]] == ["Aflac", "Chubb"]
+    assert opts["accounts"][0]["locations"][0]["cityState"] == "Miramar, FL"
+    lines = [{"carrierProductId": accident["id"], "currentDeduction": 25, "changeDeduction": 0},
+             {"carrierProductId": term["id"], "currentDeduction": 0, "changeDeduction": 15},
+             {"carrierProductId": ghi["id"], "currentDeduction": 10, "changeDeduction": -10}]
+    pda = {"employeeId": "DEMO-1042", "union": "UTD", "pdaDate": TODAY.isoformat(),
+           "deductionStartDate": TODAY.isoformat(), "pdaStatus": "Signed", "signatureDate": TODAY.isoformat()}
+    body = _pda_body(acc, loc, carrier=None, deductionAmount=None, productLines=lines, pdaForm=pda)
+    e = api.post("/activity-entries", body).json()
+    # $15 newly written x 20 pays; the existing $25 and the stopped $10 are left out
+    assert e["totalAp"] == 300 and e["carrier"] == "Multiple"
+    assert [(p["carrier"], p["product"], p["total"]) for p in e["productLines"]] == [
+        ("Chubb", "Accident", 25), ("Chubb", "LifeTime Benefit Term", 15), ("Aflac", "Group Hospital Indemnity", 0)]
+    assert e["pda"]["union"] == "UTD" and e["pda"]["pdaStatus"] == "Signed" and e["pda"]["employeeExtId"] == "DEMO-1042"
+    bad = lambda **o: api.post("/activity-entries", {**body, **o}).json()["code"]
+    assert bad(productLines=[lines[0], lines[0]]) == "DUPLICATE_PRODUCT"
+    assert bad(productLines=[{**lines[0], "changeDeduction": -30}]) == "BAD_DEDUCTION"
+    assert bad(productLines=[{**lines[0], "carrierProductId": str(acc.id)}]) == "BAD_PRODUCT"
+    # Renaming the product later doesn't change the saved entry
+    admin.patch(f"/carrier-products/{term['id']}", {"name": "Term Life"})
+    assert api.get(f"/activity-entries/{e['id']}").json()["productLines"][1]["product"] == "LifeTime Benefit Term"
+
+
+def test_admin_logs_anywhere_and_sees_all_activity(world):
+    _, agent, acc, loc, _ = _bcsb_setup(world)
+    other_acc = world.account("Miami-Dade County Public Schools", fmt="BCSB")
+    other_loc = world.location(other_acc, "North Miami Elementary")           # assigned to nobody
+    admin = as_user(world.admin)
+    opts = admin.get("/activity/options").json()
+    assert {l["name"] for a in opts["accounts"] for l in a["locations"]} == {"Miramar High School", "North Miami Elementary"}
+    mine = admin.post("/activity-entries", _pda_body(other_acc, other_loc, employeeName="Admin Logged",
+                                                     date=(TODAY - timedelta(days=1)).isoformat())).json()
+    assert mine["agentId"] == str(world.admin.id) and admin.get(f"/activity-entries/{mine['id']}").json()["canChange"]
+    theirs = as_user(agent).post("/activity-entries", _pda_body(acc, loc, employeeName="Agent Logged")).json()
+    items = admin.get("/activity-entries").json()["items"]
+    assert [e["employeeName"] for e in items] == ["Agent Logged", "Admin Logged"]             # newest activity date first
+    assert [e["canChange"] for e in items] == [False, True]                                    # admin edits only their own
+    assert [e["id"] for e in admin.get(f"/activity-entries?accountId={other_acc.id}").json()["items"]] == [mine["id"]]
+    assert [e["id"] for e in admin.get(f"/activity-entries?agentId={agent.id}").json()["items"]] == [theirs["id"]]
+    logged = admin.get("/activity-entries?sort=logged").json()["items"]
+    assert [e["employeeName"] for e in logged] == ["Agent Logged", "Admin Logged"]
+    assert admin.patch(f"/activity-entries/{theirs['id']}", _pda_body(acc, loc)).status_code == 403
+
+
+def test_admin_exports_activity_logs_to_excel(world):
+    import io
+    import zipfile
+    _, agent, acc, loc, _ = _bcsb_setup(world)
+    admin = as_user(world.admin)
+    as_user(agent).post("/activity-entries", _pda_body(acc, loc, employeeName="Exported <One> & Co"))
+    r = admin.get(f"/activity-entries/export?agentId={agent.id}&sort=logged")
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert ".xlsx" in r.headers["content-disposition"]
+    z = zipfile.ZipFile(io.BytesIO(r.content))
+    assert z.testzip() is None
+    sheet = z.read("xl/worksheets/sheet1.xml").decode()
+    assert "Exported &lt;One&gt; &amp; Co" in sheet and "Miramar High School" in sheet
+    assert '<row r="2">' in sheet and '<row r="3">' not in sheet
+    assert '<sheet name="Payroll Deductions"' in z.read("xl/workbook.xml").decode()
+    # Agents export only what they can see.
+    other = as_user(agent).get(f"/activity-entries/export?agentId={world.admin.id}")
+    assert other.status_code == 403

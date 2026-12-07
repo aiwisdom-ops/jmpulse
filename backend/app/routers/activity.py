@@ -20,12 +20,34 @@ from ..deps import (Ctx, audit, bump, check_version, config_value, current, etag
                     slice_page)
 from ..domain import rules as R
 from ..errors import ApiError, bad_request, forbidden, not_found
-from ..models import Account, ActivityEntry, DeductionFrequency, FollowUp, Location, Prospect, Referral, User
+from ..models import (Account, ActivityEntry, ActivityProductLine, Carrier, CarrierProduct, DeductionFrequency, FollowUp,
+                      Location, PdaDetails, Prospect, Referral, User)
 from ..services import assignments as A
 from ..services import serialize as S
 
 router = APIRouter(tags=["activity"])
-CARRIERS = ("Aflac", "Chubb", "Colonial", "Other")
+CARRIERS = ("Aflac", "Chubb", "Colonial", "Other")   # legacy single-carrier entries (API clients and imports)
+PDA_STATUSES = ("Signed", "Pending", "Not Signed")
+
+
+def _city_state(address: str | None) -> str | None:
+    """'100 Main St, Miramar, FL 33025' -> 'Miramar, FL'."""
+    parts = [p.strip() for p in (address or "").split(",") if p.strip()]
+    if len(parts) < 2:
+        return None
+    state = parts[-1].split()[0] if parts[-1].split() else ""
+    return f"{parts[-2]}, {state}" if state else parts[-2]
+
+
+def _carrier_catalog(db: Session) -> list[dict]:
+    carriers = list(db.scalars(select(Carrier).where(Carrier.deleted_at.is_(None)).order_by(func.lower(Carrier.name))))
+    prods: dict[uuid.UUID, list[dict]] = {c.id: [] for c in carriers}
+    if carriers:
+        for p in db.scalars(select(CarrierProduct).where(CarrierProduct.deleted_at.is_(None),
+                                                         CarrierProduct.carrier_id.in_(list(prods)))
+                            .order_by(func.lower(CarrierProduct.name))):
+            prods[p.carrier_id].append({"id": str(p.id), "name": p.name})
+    return [{"id": str(c.id), "name": c.name, "products": prods[c.id]} for c in carriers]
 
 
 def _periods(db: Session) -> dict[str, int]:
@@ -35,21 +57,32 @@ def _periods(db: Session) -> dict[str, int]:
 # ---------------- Options for the Log Activity form ----------------
 @router.get("/activity/options")
 def activity_options(ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
-    """REQ-ACT-01: only accounts where the user has an assigned location; only their assigned locations."""
-    las = A.for_agent(db, ctx.id)
-    locs = [db.get(Location, la.location_id) for la in las]
-    locs = [l for l in locs if l and l.deleted_at is None and l.status == "Active" and l.account.status == "Active"]
+    """REQ-ACT-01: only accounts where the user has an assigned location; only their assigned locations.
+    Admins can log activity at any active location in the system."""
+    if ctx.is_admin:
+        las = []
+        locs = list(db.scalars(select(Location).join(Account, Account.id == Location.account_id).where(
+            Location.deleted_at.is_(None), Location.status == "Active", Account.deleted_at.is_(None),
+            Account.status == "Active")))
+    else:
+        las = A.for_agent(db, ctx.id)
+        locs = [db.get(Location, la.location_id) for la in las]
+        locs = [l for l in locs if l and l.deleted_at is None and l.status == "Active" and l.account.status == "Active"]
     accounts: dict[uuid.UUID, dict] = {}
     for l in sorted(locs, key=lambda x: x.name.lower()):
         a = accounts.setdefault(l.account_id, {**S.account(l.account), "pda": S.pda_format(l.account.pda_format),
                                                "locations": []})
-        la = next(x for x in las if x.location_id == l.id)
-        a["locations"].append({"id": str(l.id), "name": l.name, "startDate": la.start_date.isoformat(),
-                               "endDate": la.end_date.isoformat()})
+        la = next((x for x in las if x.location_id == l.id), None)
+        a["locations"].append({"id": str(l.id), "name": l.name,
+                               "startDate": la.start_date.isoformat() if la else None,
+                               "endDate": la.end_date.isoformat() if la else None, "address": l.address,
+                               "cityState": _city_state(l.address), "districtZone": l.district_zone,
+                               "regionCode": l.region.code, "regionName": l.region.name})
     freqs = [{"code": f.code, "label": f.label, "periodsPerYear": f.periods_per_year}
              for f in db.scalars(select(DeductionFrequency).order_by(DeductionFrequency.sort_order))]
     return {"accounts": sorted(accounts.values(), key=lambda a: a["name"].lower()), "frequencies": freqs,
-            "carriers": list(CARRIERS), "agentNumber": ctx.user.employee_code or str(ctx.id)[-6:].upper(),
+            "carriers": _carrier_catalog(db), "pdaStatuses": list(PDA_STATUSES), "agentName": ctx.user.name,
+            "agentNumber": ctx.user.employee_code or str(ctx.id)[-6:].upper(),
             "today": clock.today().isoformat()}
 
 
@@ -66,6 +99,23 @@ class ProductIn(BaseModel):
     productId: uuid.UUID
     currentDeduction: Decimal = Decimal("0")
     changeDeduction: Decimal = Decimal("0")
+
+
+class ProductLineIn(BaseModel):
+    """A Payroll Deduction row: a carrier product, its current deduction and the new / change amount (+/-)."""
+    carrierProductId: uuid.UUID
+    currentDeduction: Decimal = Decimal("0")
+    changeDeduction: Decimal = Decimal("0")
+
+
+class PdaFormIn(BaseModel):
+    """The Log Activity PDA fields (Meeting details, Payroll Deduction and Signed authorization)."""
+    employeeId: str | None = Field(default=None, max_length=40)
+    union: str | None = Field(default=None, max_length=60)
+    pdaDate: date | None = None
+    deductionStartDate: date | None = None
+    pdaStatus: Literal["Signed", "Pending", "Not Signed"] | None = None
+    signatureDate: date | None = None
 
 
 class ReferralIn(BaseModel):
@@ -91,6 +141,8 @@ class EntryIn(BaseModel):
     totalAp: Decimal | None = None          # ignored: the server always recomputes (REQ-ACT-06)
     pda: PdaIn | None = None
     products: list[ProductIn] = []
+    pdaForm: PdaFormIn | None = None
+    productLines: list[ProductLineIn] = []     # when sent, replaces carrier + deductionAmount
     referrals: list[ReferralIn] = []
     referralCount: int | None = Field(default=None, ge=0, le=99)  # Number of Referrals; defaults to len(referrals)
     notes: str | None = None
@@ -109,10 +161,11 @@ def validate_entry(db: Session, ctx: Ctx, body: EntryIn) -> Location:
         raise bad_request("Choose one of your assigned locations for this account.", "BAD_LOCATION")
     if loc.status != "Active" or loc.account.status != "Active":
         raise bad_request("This location is disabled.", "LOCATION_DISABLED")
-    if not A.for_agent(db, ctx.id):
-        raise bad_request("You have no assigned locations. Contact your manager.", "NO_ASSIGNED_LOCATIONS")
-    if not A.assigned_on(db, loc.id, ctx.id, body.date):
-        raise forbidden(f"{loc.name} isn't assigned to you on {R.us_date(body.date)}.", "NOT_ASSIGNED_ON_DATE")
+    if not ctx.is_admin:   # admins can log activity at any location
+        if not A.for_agent(db, ctx.id):
+            raise bad_request("You have no assigned locations. Contact your manager.", "NO_ASSIGNED_LOCATIONS")
+        if not A.assigned_on(db, loc.id, ctx.id, body.date):
+            raise forbidden(f"{loc.name} isn't assigned to you on {R.us_date(body.date)}.", "NOT_ASSIGNED_ON_DATE")
     if not body.employeeName.strip():
         raise bad_request("Enter the employee's name.")
     # Not on the Requirement_v1 form; still checked if an API client sends them.
@@ -129,11 +182,32 @@ def validate_entry(db: Session, ctx: Ctx, body: EntryIn) -> Location:
     if body.status == "Enrolled":
         if body.deductionFrequency not in _periods(db):
             raise bad_request("Choose a deduction frequency.", "BAD_FREQUENCY")
-        if not (body.deductionAmount and body.deductionAmount > 0):
-            raise bad_request("Enter the deduction amount.", "AMOUNT_REQUIRED")
-        if body.carrier not in CARRIERS:
-            raise bad_request("Choose a carrier.", "BAD_CARRIER")
+        if body.productLines:
+            _validate_lines(db, body.productLines)
+        else:
+            if not (body.deductionAmount and body.deductionAmount > 0):
+                raise bad_request("Enter the deduction amount.", "AMOUNT_REQUIRED")
+            if body.carrier not in CARRIERS:
+                raise bad_request("Choose a carrier.", "BAD_CARRIER")
     return loc
+
+
+def _validate_lines(db: Session, lines: list[ProductLineIn]) -> list[CarrierProduct]:
+    out, seen = [], set()
+    for i, ln in enumerate(lines, 1):
+        p = db.get(CarrierProduct, ln.carrierProductId)
+        c = db.get(Carrier, p.carrier_id) if p else None
+        if not p or p.deleted_at is not None or not c or c.deleted_at is not None:
+            raise bad_request(f"Row {i}: choose a carrier and product from the list.", "BAD_PRODUCT")
+        if p.id in seen:
+            raise bad_request(f"{c.name} {p.name} is listed twice. Use one row per product.", "DUPLICATE_PRODUCT")
+        seen.add(p.id)
+        if ln.currentDeduction < 0:
+            raise bad_request(f"Row {i}: the current deduction can't be negative.", "BAD_DEDUCTION")
+        if ln.currentDeduction + ln.changeDeduction < 0:
+            raise bad_request(f"Row {i}: the change can't take the deduction below $0.", "BAD_DEDUCTION")
+        out.append(p)
+    return out
 
 
 def apply_entry(db: Session, ctx: Ctx, e: ActivityEntry, body: EntryIn, loc: Location) -> None:
@@ -146,12 +220,36 @@ def apply_entry(db: Session, ctx: Ctx, e: ActivityEntry, body: EntryIn, loc: Loc
     e.employee_email = (body.employeeEmail or "").strip() or None
     e.employee_cell = R.digits(body.employeeCell) or None
     e.notes = (body.notes or "").strip() or None
-    e.carrier = body.carrier if enrolled else None
     e.deduction_frequency = body.deductionFrequency if enrolled else None
-    e.deduction_amount = body.deductionAmount if enrolled else None
-    e.total_ap = R.annualized_premium(body.status, True, e.deduction_frequency, e.deduction_amount, (), _periods(db))
     e.product_lines.clear()
-    e.details = None
+    e.carrier_lines.clear()
+    if enrolled and body.productLines:
+        prods = _validate_lines(db, body.productLines)
+        names = {c.id: c.name for c in db.scalars(select(Carrier).where(Carrier.id.in_({p.carrier_id for p in prods})))}
+        for i, (ln, p) in enumerate(zip(body.productLines, prods)):
+            e.carrier_lines.append(ActivityProductLine(
+                carrier_product_id=p.id, carrier_name=names[p.carrier_id], product_name=p.name,
+                current_deduction=ln.currentDeduction, change_deduction=ln.changeDeduction, sort_order=i,
+                created_by=ctx.id, updated_by=ctx.id))
+        carriers = list(dict.fromkeys(names[p.carrier_id] for p in prods))
+        e.carrier = (carriers[0] if len(carriers) == 1 else "Multiple")[:30]
+        # AP counts only premium newly written: the increases, times pay periods per year.
+        e.deduction_amount = R.newly_written(ln.changeDeduction for ln in body.productLines)
+    else:
+        e.carrier = body.carrier if enrolled else None
+        e.deduction_amount = body.deductionAmount if enrolled else None
+    e.total_ap = R.annualized_premium(body.status, True, e.deduction_frequency, e.deduction_amount, (), _periods(db))
+    f = body.pdaForm
+    if f and any(v not in (None, "") for v in f.model_dump().values()):
+        clean = lambda v: (v or "").strip() or None
+        d = e.details or PdaDetails(created_by=ctx.id)
+        d.employee_ext_id, d.union_name = clean(f.employeeId), clean(f.union)
+        d.pda_date, d.deduction_start_date = (f.pdaDate, f.deductionStartDate) if enrolled else (None, None)
+        d.pda_status, d.signature_date = (f.pdaStatus, f.signatureDate) if enrolled else (None, None)
+        d.updated_by = ctx.id
+        e.details = d
+    else:
+        e.details = None
     # Referrals
     for r in e.referrals:
         r.deleted_at = clock.now()
@@ -179,7 +277,7 @@ def _users(db: Session, ids) -> dict:
 
 
 @router.post("/activity-entries", status_code=201)
-def create_entry(body: EntryIn, response: Response, ctx: Ctx = Depends(field_only), db: Session = Depends(get_db)):
+def create_entry(body: EntryIn, response: Response, ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
     loc = validate_entry(db, ctx, body)
     e = ActivityEntry(created_by=ctx.id, updated_by=ctx.id, source="app")
     apply_entry(db, ctx, e, body, loc)
@@ -206,7 +304,7 @@ def _edit_window_days(db: Session) -> int:
 
 def _can_change(ctx: Ctx, e: ActivityEntry, days: int) -> bool:
     """What _editable allows, as a flag for the client: the caller's own live entry, inside the edit window."""
-    return (not ctx.is_admin and e.agent_id == ctx.id and e.deleted_at is None
+    return (e.agent_id == ctx.id and e.deleted_at is None
             and (clock.today() - e.entry_date).days <= days)
 
 
@@ -214,14 +312,9 @@ def _entry_out(ctx: Ctx, e: ActivityEntry, agent_name: str | None, days: int) ->
     return {**S.entry(e, agent_name), "canChange": _can_change(ctx, e, days)}
 
 
-@router.get("/activity-entries")
-def list_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None = None,
-                 start: date | None = None, end: date | None = None, status: str | None = None,
-                 q: str | None = Query(default=None, max_length=100), includeCancelled: bool = False,
-                 cursor: str | None = None, limit: int = 50,
-                 ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
-    """Newest first. `q` searches the employee, location, account, carrier and notes. `includeCancelled` also lists
-    entries cancelled from My Activity (with their reason); `status=Cancelled` lists only those."""
+def _entries_query(ctx: Ctx, db: Session, agentId, locationId, accountId, sort, start, end, status, q,
+                   includeCancelled):
+    """The filtered, ordered entry query behind the activity list and its Excel export."""
     if agentId and not ctx.is_admin:
         target = db.get(User, agentId)
         if agentId != ctx.id and not (ctx.is_leader and target and target.team_id == ctx.team_id):
@@ -235,6 +328,8 @@ def list_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None 
         qry = qry.where(ActivityEntry.agent_id == agentId)
     if locationId:
         qry = qry.where(ActivityEntry.location_id == locationId)
+    if accountId:
+        qry = qry.where(ActivityEntry.account_id == accountId)
     if start:
         qry = qry.where(ActivityEntry.entry_date >= start)
     if end:
@@ -251,9 +346,24 @@ def list_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None 
                .where(or_(*(func.lower(c).like(like, escape="\\") for c in (
                    ActivityEntry.employee_name, ActivityEntry.notes, ActivityEntry.carrier, ActivityEntry.status,
                    ActivityEntry.cancel_reason, loc.c.name, acc.c.name)))))
+    # sort=date: newest activity (meeting) date first; sort=logged: most recently logged first
+    order = ((ActivityEntry.created_at.desc(), ActivityEntry.id.desc()) if sort == "logged"
+             else (ActivityEntry.entry_date.desc(), ActivityEntry.created_at.desc(), ActivityEntry.id.desc()))
+    return qry.order_by(*order)
+
+
+@router.get("/activity-entries")
+def list_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None = None,
+                 accountId: uuid.UUID | None = None, sort: Literal["date", "logged"] = "date",
+                 start: date | None = None, end: date | None = None, status: str | None = None,
+                 q: str | None = Query(default=None, max_length=100), includeCancelled: bool = False,
+                 cursor: str | None = None, limit: int = 50,
+                 ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+    """Newest first. `q` searches the employee, location, account, carrier and notes. `includeCancelled` also lists
+    entries cancelled from My Activity (with their reason); `status=Cancelled` lists only those."""
+    qry = _entries_query(ctx, db, agentId, locationId, accountId, sort, start, end, status, q, includeCancelled)
     pg = page(cursor, limit)
-    rows = list(db.scalars(qry.order_by(ActivityEntry.entry_date.desc(), ActivityEntry.created_at.desc())
-                           .offset(pg.offset).limit(pg.limit + 1)))
+    rows = list(db.scalars(qry.offset(pg.offset).limit(pg.limit + 1)))
     names = _users(db, [r.agent_id for r in rows])
     days = _edit_window_days(db)
     from ..deps import paged
@@ -261,6 +371,68 @@ def list_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None 
                 pg, len(rows) > pg.limit)
     out["editWindowDays"] = days
     return out
+
+
+EXPORT_MAX_ROWS = 50_000
+
+
+@router.get("/activity-entries/export")
+def export_entries(agentId: uuid.UUID | None = None, locationId: uuid.UUID | None = None,
+                   accountId: uuid.UUID | None = None, sort: Literal["date", "logged"] = "date",
+                   start: date | None = None, end: date | None = None, status: str | None = None,
+                   q: str | None = Query(default=None, max_length=100), includeCancelled: bool = False,
+                   ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+    """Every entry the list filters match (not just the loaded page), as an Excel workbook: one sheet of entries and
+    one of payroll deduction rows."""
+    from ..services import xlsx
+    qry = _entries_query(ctx, db, agentId, locationId, accountId, sort, start, end, status, q, includeCancelled)
+    rows = list(db.scalars(qry.limit(EXPORT_MAX_ROWS + 1)))
+    if len(rows) > EXPORT_MAX_ROWS:
+        raise bad_request(f"More than {EXPORT_MAX_ROWS:,} entries match. Narrow the filters (for example a date "
+                          "range) and export again.", "TOO_MANY_ROWS")
+    users = _users(db, [r.agent_id for r in rows])
+    role_names = {"admin": "Admin", "team_leader": "Team Leader", "agent": "Agent"}
+    entries, lines = [], []
+    for e in rows:
+        u = users.get(e.agent_id)
+        d = e.details
+        loc = e.location
+        status_txt = f"Cancelled (was {e.status})" if e.cancelled_at else e.status
+        entries.append([
+            e.entry_date, getattr(u, "name", None), role_names.get(getattr(u, "role", ""), None),
+            loc.account.name if loc else None, loc.name if loc else None,
+            e.employee_name, e.employee_email, e.employee_cell, e.meeting_mode, e.account_kind, status_txt,
+            e.carrier, e.deduction_frequency, float(e.deduction_amount) if e.deduction_amount is not None else None,
+            float(e.total_ap or 0), d.union_name if d else None, d.pda_status if d else None,
+            d.pda_date if d else None, d.signature_date if d else None, e.referral_count, e.notes,
+            e.cancel_reason, e.created_at,
+        ])
+        for p in e.carrier_lines:
+            lines.append([e.entry_date, getattr(u, "name", None), loc.account.name if loc else None,
+                          loc.name if loc else None, e.employee_name, status_txt, p.carrier_name, p.product_name,
+                          float(p.current_deduction), float(p.change_deduction),
+                          float(p.current_deduction + p.change_deduction), e.deduction_frequency])
+    book = xlsx.workbook([
+        xlsx.Sheet("Activity Logs", [
+            ("Activity Date", "date", 13), ("Agent", "text", 22), ("Role", "text", 12), ("Account", "text", 26),
+            ("Location", "text", 26), ("Employee", "text", 24), ("Employee Email", "text", 26),
+            ("Employee Cell", "text", 15), ("Meeting", "text", 12), ("Account Type", "text", 13),
+            ("Status", "text", 22), ("Carrier", "text", 16), ("Deduction Frequency", "text", 18),
+            ("Deduction Amount", "money", 16), ("AP", "money", 13), ("Union", "text", 16),
+            ("PDA Status", "text", 12), ("PDA Date", "date", 12), ("Signature Date", "date", 14),
+            ("Referrals", "int", 10), ("Notes", "text", 40), ("Cancel Reason", "text", 30),
+            ("Logged At", "datetime", 18)], entries),
+        xlsx.Sheet("Payroll Deductions", [
+            ("Activity Date", "date", 13), ("Agent", "text", 22), ("Account", "text", 26), ("Location", "text", 26),
+            ("Employee", "text", 24), ("Status", "text", 22), ("Carrier", "text", 18), ("Product", "text", 28),
+            ("Current Deduction", "money", 17), ("Change", "money", 12), ("Total Deduction", "money", 16),
+            ("Frequency", "text", 14)], lines),
+    ], tz=clock.tz())
+    audit(db, ctx, "export", "activity_entry", None, after={"rows": len(rows)})
+    db.commit()
+    fname = f"activity-logs-{clock.today().isoformat()}.xlsx"
+    return Response(book, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{fname}"'})
 
 
 def _entry(db: Session, ctx: Ctx, eid: uuid.UUID) -> ActivityEntry:
@@ -297,7 +469,7 @@ class CancelIn(BaseModel):
 
 @router.post("/activity-entries/{eid}/cancel")
 def cancel_entry(eid: uuid.UUID, body: CancelIn, version: int | None = Depends(if_match),
-                 ctx: Ctx = Depends(field_only), db: Session = Depends(get_db)):
+                 ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
     """My Activity: the agent cancels their own entry with a reason, inside the edit window. The entry leaves every
     KPI and report (it is soft-deleted, like a delete) but stays on My Activity marked Cancelled, with the reason."""
     reason = body.reason.strip()
@@ -323,7 +495,7 @@ def cancel_entry(eid: uuid.UUID, body: CancelIn, version: int | None = Depends(i
 
 @router.patch("/activity-entries/{eid}")
 def patch_entry(eid: uuid.UUID, body: EntryIn, response: Response, version: int | None = Depends(if_match),
-                ctx: Ctx = Depends(field_only), db: Session = Depends(get_db)):
+                ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
     e = _entry(db, ctx, eid)
     _editable(db, ctx, e)
     check_version(e, version)
@@ -340,7 +512,7 @@ def patch_entry(eid: uuid.UUID, body: EntryIn, response: Response, version: int 
 
 
 @router.delete("/activity-entries/{eid}")
-def delete_entry(eid: uuid.UUID, version: int | None = Depends(if_match), ctx: Ctx = Depends(field_only),
+def delete_entry(eid: uuid.UUID, version: int | None = Depends(if_match), ctx: Ctx = Depends(current),
                  db: Session = Depends(get_db)):
     e = _entry(db, ctx, eid)
     _editable(db, ctx, e)

@@ -19,6 +19,10 @@ NAV = {
     "admin": [
         {"to": "/management", "label": "Management Dashboard", "icon": "barchart"},
         {"to": "/calendar", "label": "Company Calendar", "icon": "calendar"},
+        {"id": "logs", "label": "Logs", "icon": "clipboard", "children": [
+            {"to": "/log-activity", "label": "Log Activity", "icon": "edit"},
+            {"to": "/admin/activity-logs", "label": "Activity Logs", "icon": "report"},
+        ]},
         {"id": "accounts-assignment", "label": "Accounts & Assignment", "icon": "building", "children": [
             {"to": "/admin/regions", "label": "Regions", "icon": "globe"},          # Region > Account > Location
             {"to": "/admin/accounts", "label": "Accounts", "icon": "building"},
@@ -28,9 +32,10 @@ NAV = {
         {"id": "user-management", "label": "Management", "icon": "users", "children": [
             {"to": "/admin/agents", "label": "Agents", "icon": "user"},
             {"to": "/admin/teams", "label": "Teams", "icon": "users"},
+            {"to": "/admin/carriers", "label": "Carriers & Products", "icon": "clipboard"},
             {"to": "/admin/config", "label": "Configuration", "icon": "settings"},
         ]},
-        {"to": "/admin/import", "label": "Data Import", "icon": "upload"},
+        # Data Import is hidden from the menu; the page still works at /admin/import.
         {"to": "/reports", "label": "Reports", "icon": "report"},
     ],
 }

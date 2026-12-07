@@ -19,7 +19,7 @@ export type Me = {
 type Ctx = {
   me: Me | null; loading: boolean;
   refresh: () => Promise<void>;
-  login: (email: string, password: string) => Promise<Me>;
+  login: (email: string, password: string, remember?: boolean) => Promise<Me>;
   logout: () => Promise<void>;
   setPref: (key: string, value: string) => void;
 };
@@ -50,8 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   useEffect(() => { setUnauthenticatedHandler(() => setMe(null)); refresh(); }, [refresh]);
 
-  const login = async (email: string, password: string) => {
-    const m = await post<Me>('/auth/login', { email, password });
+  const login = async (email: string, password: string, remember = false) => {
+    const m = await post<Me>('/auth/login', { email, password, remember });
     adopt(m);
     return m;
   };

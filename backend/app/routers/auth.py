@@ -27,6 +27,7 @@ BAD_LOGIN = "That email and password don't match an active PULSE account."
 class LoginIn(BaseModel):
     email: str
     password: str
+    remember: bool = False   # "Keep me signed in on this device"
 
 
 class ChangePasswordIn(BaseModel):
@@ -91,10 +92,13 @@ def login(body: LoginIn, request: Request, response: Response, db: Session = Dep
         raise ApiError(401, "BAD_CREDENTIALS", BAD_LOGIN)
 
     token, th = new_session_token()
-    db.add(UserSession(user_id=user.id, token_hash=th, expires_at=now + timedelta(hours=s.session_hours),
+    # Remembered: a persistent cookie for PULSE_REMEMBER_DAYS. Otherwise a browser-session cookie (gone when the
+    # browser closes) that the server also ends after PULSE_SESSION_HOURS.
+    lifetime = timedelta(days=s.remember_days) if body.remember else timedelta(hours=s.session_hours)
+    db.add(UserSession(user_id=user.id, token_hash=th, expires_at=now + lifetime,
                        ip=ip, user_agent=(request.headers.get("user-agent") or "")[:300], created_by=user.id))
     response.set_cookie(SESSION_COOKIE, token, httponly=True, secure=s.cookie_secure, samesite="lax",
-                        max_age=s.session_hours * 3600, path="/")
+                        max_age=int(lifetime.total_seconds()) if body.remember else None, path="/")
     return me_payload(db, user)
 
 

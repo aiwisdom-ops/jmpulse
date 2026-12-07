@@ -261,7 +261,7 @@ function EventForm({ mode, date, ev, agentId, people, teams, personalTypes, defa
 }) {
   const me = useMe();
   const isAdmin = me.role === 'admin', isLeader = me.role === 'team_leader';
-  const types = mode === 'assign' ? ['enrollment', 'followup', 'sitevisit'] : personalTypes;
+  const types = mode === 'assign' ? ['enrollment', 'followup'] : personalTypes;
   const typeOpts = ev && !types.includes(ev.type) ? [...types, ev.type] : types;
   const d0 = date || ev?.date || defaultDate;
   const assignable = isAdmin ? people : people.filter(u => u.teamId === me.user.teamId);
@@ -269,17 +269,22 @@ function EventForm({ mode, date, ev, agentId, people, teams, personalTypes, defa
   const [f, setF] = useState({
     type: ev?.type || typeOpts[0], agentId: ev?.userIds?.[0] || (agentId && assignable.some(u => u.id === agentId) ? agentId : ''),
     agent2: ev?.userIds?.[1] || '', who: initialWho, locationId: ev?.locationId || '', title: ev?.title || '',
-    date: d0, from: ev?.date || d0, to: ev?.endDate || ev?.date || d0, start: ev?.start || '09:00',
+    from: ev?.date || d0, to: ev?.endDate || ev?.date || d0, start: ev?.start || '09:00',
     end: ev?.end || (mode === 'assign' ? '11:00' : '10:00'), notes: ev?.notes || '', interviews: ev?.interviews ? String(ev.interviews) : '',
   });
   const [err, setErr] = useState('');
   const set = (k: string, v: string) => setF(s => ({ ...s, [k]: v }));
+  // Picking a first day after the last day moves the last day with it.
+  const setFrom = (v: string) => setF(s => ({ ...s, from: v, to: !s.to || (v && s.to < v) ? v : s.to }));
   const personLoc = mode === 'event' && (f.type === 'followup' || f.type === 'sitevisit');
   const showWho = mode === 'event' && !(personLoc && !isAdmin && !isLeader);
 
   const whoOptions = (): [string, string][] => {
     if (f.type === 'training' || (f.type === 'meeting' && isAdmin))
       return [...(f.type === 'training' ? [['company', 'Everyone (company-wide)'] as [string, string]] : []), ...teams.map((t: any) => ['team:' + t.id, t.name] as [string, string])];
+    if (f.type === 'other' && isAdmin)
+      return [['company', 'Everyone (company-wide)'], ...teams.map((t: any) => ['team:' + t.id, t.name] as [string, string]),
+        ...assignable.map(u => ['user:' + u.id, u.name] as [string, string])];
     if (f.type === 'meeting') return [['team:' + me.user.teamId, 'Entire ' + me.team?.name]];
     if (!isAdmin && !isLeader) return [['user:' + me.user.id, `Me (${me.user.name})`]];
     return assignable.map(u => ['user:' + u.id, u.name]);
@@ -292,9 +297,10 @@ function EventForm({ mode, date, ev, agentId, people, teams, personalTypes, defa
 
   const save = async () => {
     setErr('');
-    const body: any = { mode, type: f.type, notes: f.notes, date: f.type === 'timeoff' ? f.from : f.date };
-    if (f.type === 'timeoff') { if (!f.from || !f.to) return setErr('Choose the first and last day off.'); body.endDate = f.to; }
-    else { body.start = f.start; body.end = f.end; }
+    if (!f.from || !f.to) return setErr(f.type === 'timeoff' ? 'Choose the first and last day off.' : 'Choose the first and last day.');
+    if (f.to < f.from) return setErr('The last day must be on or after the first day.');
+    const body: any = { mode, type: f.type, notes: f.notes, date: f.from, endDate: f.to };
+    if (f.type !== 'timeoff') { body.start = f.start; body.end = f.end; }
     if (mode === 'assign') {
       Object.assign(body, { agentId: f.agentId || null, secondAgentId: f.type === 'enrollment' && f.agent2 ? f.agent2 : null,
         locationId: f.locationId || null, interviews: f.type === 'enrollment' ? (parseInt(f.interviews) || null) : null });
@@ -341,13 +347,15 @@ function EventForm({ mode, date, ev, agentId, people, teams, personalTypes, defa
       {!(mode === 'assign' || personLoc) && <div className="field-group"><label htmlFor="ev-title">Title</label>
         <input type="text" id="ev-title" value={f.title} onChange={e => set('title', e.target.value)}
           placeholder={({ training: 'e.g. Carrier product training', meeting: 'e.g. Team huddle', timeoff: 'e.g. Vacation', other: 'e.g. Dentist appointment' } as any)[f.type] || ''} /></div>}
-      {f.type !== 'timeoff' ? <div className="time-row">
-        <div className="field-group"><label htmlFor="ev-date">Date</label><DateInput id="ev-date" value={f.date} onChange={v => set('date', v)} /></div>
-        <div className="field-group"><label htmlFor="ev-start">Start</label><input type="time" id="ev-start" step={900} value={f.start} onChange={e => set('start', e.target.value)} /></div>
-        <div className="field-group"><label htmlFor="ev-end">End</label><input type="time" id="ev-end" step={900} value={f.end} onChange={e => set('end', e.target.value)} /></div>
-      </div> : <div className="form-grid">
-        <div className="field-group"><label htmlFor="ev-from">From</label><DateInput id="ev-from" value={f.from} onChange={v => set('from', v)} /></div>
-        <div className="field-group"><label htmlFor="ev-to">To</label><DateInput id="ev-to" value={f.to} onChange={v => set('to', v)} /></div>
+      <div className="form-grid">
+        <div className="field-group"><label htmlFor="ev-from">{f.type === 'timeoff' ? 'From' : 'Date'}</label><DateInput id="ev-from" value={f.from} onChange={setFrom} /></div>
+        <div className="field-group"><label htmlFor="ev-to">{f.type === 'timeoff' ? 'To' : 'Through'}</label>
+          <DateInput id="ev-to" value={f.to} min={f.from} onChange={v => set('to', v)} />
+          {f.type !== 'timeoff' && <span className="hint">Pick a later day for an event that spans several days.</span>}</div>
+      </div>
+      {f.type !== 'timeoff' && <div className="form-grid">
+        <div className="field-group"><label htmlFor="ev-start">Start time</label><input type="time" id="ev-start" step={900} value={f.start} onChange={e => set('start', e.target.value)} /></div>
+        <div className="field-group"><label htmlFor="ev-end">End time</label><input type="time" id="ev-end" step={900} value={f.end} onChange={e => set('end', e.target.value)} /></div>
       </div>}
       <div className="field-group"><label htmlFor="ev-notes">Notes</label>
         <textarea id="ev-notes" placeholder="Instructions, contacts, what to bring…" value={f.notes} onChange={e => set('notes', e.target.value)} /></div>

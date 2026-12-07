@@ -242,6 +242,33 @@ CREATE TABLE pda_product (
   UNIQUE (pda_format_id, name)
 );
 
+-- Insurance carriers and the products each one offers (Management > Carriers & Products).
+CREATE TABLE carrier (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name        varchar(100) NOT NULL CHECK (btrim(name) <> ''),
+  version     integer NOT NULL DEFAULT 1,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  created_by  uuid REFERENCES app_user(id),
+  updated_by  uuid REFERENCES app_user(id),
+  deleted_at  timestamptz
+);
+CREATE UNIQUE INDEX carrier_name_uq ON carrier (lower(name)) WHERE deleted_at IS NULL;
+
+CREATE TABLE carrier_product (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  carrier_id  uuid NOT NULL REFERENCES carrier(id),
+  name        varchar(100) NOT NULL CHECK (btrim(name) <> ''),
+  version     integer NOT NULL DEFAULT 1,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  created_by  uuid REFERENCES app_user(id),
+  updated_by  uuid REFERENCES app_user(id),
+  deleted_at  timestamptz
+);
+CREATE UNIQUE INDEX carrier_product_name_uq ON carrier_product (carrier_id, lower(name)) WHERE deleted_at IS NULL;
+CREATE INDEX carrier_product_carrier_ix ON carrier_product (carrier_id);
+
 -- ---------------------------------------------------------------------
 -- Accounts and locations
 -- ---------------------------------------------------------------------
@@ -325,6 +352,7 @@ CREATE TABLE location_assignment (
   end_date             date NOT NULL,
   target_ap            numeric(12,2) CHECK (target_ap IS NULL OR target_ap > 0),
   target_enrollments   integer CHECK (target_enrollments IS NULL OR target_enrollments > 0),
+  notes                text,          -- admin's notes for the assigned agents to review
   is_current           boolean NOT NULL DEFAULT true,
   ended_at             timestamptz,
   ended_reason         varchar(40),   -- 'reassigned', 'unassigned', 'location_disabled', 'agent_disabled', ...
@@ -417,6 +445,10 @@ CREATE TABLE pda_details (
   employer_group_number  varchar(40),
   pda_region             varchar(10) CHECK (pda_region IS NULL OR pda_region IN ('North', 'Central', 'South')),
   deduction_start_date   date,
+  union_name             varchar(60),
+  pda_date               date,
+  pda_status             varchar(12) CHECK (pda_status IS NULL OR pda_status IN ('Signed', 'Pending', 'Not Signed')),
+  signature_date         date,
   id                     uuid NOT NULL DEFAULT gen_random_uuid() UNIQUE,
   created_at             timestamptz NOT NULL DEFAULT now(),
   updated_at             timestamptz NOT NULL DEFAULT now(),
@@ -436,6 +468,25 @@ CREATE TABLE pda_product_line (
   updated_by         uuid REFERENCES app_user(id),
   UNIQUE (entry_id, product_id)
 );
+
+-- Log Activity > Payroll Deduction: one row per carrier product the employee has. Carrier and product names are
+-- copied in, so the entry still reads correctly if the admin later renames or deletes them.
+CREATE TABLE activity_product_line (
+  id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  entry_id            uuid NOT NULL REFERENCES activity_entry(id) ON DELETE CASCADE,
+  carrier_product_id  uuid REFERENCES carrier_product(id),
+  carrier_name        varchar(100) NOT NULL,
+  product_name        varchar(100) NOT NULL,
+  current_deduction   numeric(12,2) NOT NULL DEFAULT 0 CHECK (current_deduction >= 0),
+  change_deduction    numeric(12,2) NOT NULL DEFAULT 0,      -- may be negative (+/-)
+  sort_order          smallint NOT NULL DEFAULT 0,
+  created_at          timestamptz NOT NULL DEFAULT now(),
+  updated_at          timestamptz NOT NULL DEFAULT now(),
+  created_by          uuid REFERENCES app_user(id),
+  updated_by          uuid REFERENCES app_user(id),
+  CONSTRAINT activity_product_line_result CHECK (current_deduction + change_deduction >= 0)
+);
+CREATE INDEX activity_product_line_entry_ix ON activity_product_line (entry_id);
 
 CREATE TABLE referral (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),

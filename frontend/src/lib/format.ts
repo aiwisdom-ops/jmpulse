@@ -53,3 +53,7 @@ export function daysBetween(todayIso: string, iso: string) {
 export function initials(name: string) { return name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase(); }
 export const mapsUrl = (address: string) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
 export const startOfWeek = (d: Date) => addDays(d, -d.getDay());
+
+/** An activity entry's carriers: the distinct carriers on its Payroll Deduction rows, else its single carrier. */
+export const carriersOf = (e: { carrier?: string | null; productLines?: { carrier: string }[] }) =>
+  e.productLines?.length ? [...new Set(e.productLines.map(p => p.carrier))].join(', ') : e.carrier || '';

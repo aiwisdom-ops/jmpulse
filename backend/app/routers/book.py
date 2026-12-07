@@ -1,6 +1,7 @@
 """Book of business: PDA formats, Accounts, Locations and Location Assignment (PRD §4.7-4.9, 4.5)."""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date, timedelta
 from decimal import Decimal
@@ -293,13 +294,41 @@ def my_locations(ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
     return {"items": items, "nextCursor": None}
 
 
-class LocationIn(BaseModel):
+class LocationDetails(BaseModel):
+    """Site details the admin captures when adding or editing a location."""
+    address: str | None = Field(default=None, max_length=300)
+    contactName: str | None = Field(default=None, max_length=150)
+    contactPhone: str | None = Field(default=None, max_length=40)
+    contactEmail: str | None = Field(default=None, max_length=254)
+    totalStaff: int | None = None
+
+
+class LocationIn(LocationDetails):
     accountId: uuid.UUID
     name: str
 
 
-class LocationPatch(BaseModel):
+class LocationPatch(LocationDetails):
     name: str | None = None
+
+
+DETAIL_FIELDS = ("address", "contact_name", "contact_phone", "contact_email", "total_staff")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def _apply_details(loc: Location, body: LocationDetails) -> None:
+    """Sets the site details that were sent (a blank text clears it; null leaves it unchanged)."""
+    sent = body.model_fields_set
+    for src, dst in (("address", "address"), ("contactName", "contact_name"), ("contactPhone", "contact_phone"),
+                     ("contactEmail", "contact_email")):
+        if src in sent:
+            setattr(loc, dst, (getattr(body, src) or "").strip() or None)
+    if loc.contact_email and not _EMAIL.match(loc.contact_email):
+        raise bad_request("Enter a valid email address for the contact.", "BAD_EMAIL")
+    if "totalStaff" in sent:
+        if body.totalStaff is not None and body.totalStaff < 0:
+            raise bad_request("Number of employees can't be negative.", "BAD_EMPLOYEES")
+        loc.total_staff = body.totalStaff
 
 
 def _check_loc_name(db: Session, account_id: uuid.UUID, name: str, exclude: uuid.UUID | None = None) -> str:
@@ -322,10 +351,11 @@ def create_location(body: LocationIn, ctx: Ctx = Depends(admin_only), db: Sessio
         raise bad_request("Add locations to an active account.", "ACCOUNT_DISABLED")
     loc = Location(account_id=a.id, name=_check_loc_name(db, a.id, body.name), region_id=a.region_id,  # inherits region
                    status="Active", created_by=ctx.id, updated_by=ctx.id)
+    _apply_details(loc, body)
     db.add(loc)
     db.flush()
     db.refresh(loc)
-    audit(db, ctx, "create", "location", loc.id, after={"name": loc.name, "account_id": a.id})
+    audit(db, ctx, "create", "location", loc.id, after={"name": loc.name, "account_id": a.id, **snapshot(loc, DETAIL_FIELDS)})
     return S.location(loc)
 
 
@@ -334,11 +364,13 @@ def patch_location(lid: uuid.UUID, body: LocationPatch, response: Response, vers
                    ctx: Ctx = Depends(admin_only), db: Session = Depends(get_db)):
     loc = _location(db, lid)
     check_version(loc, version)
-    before = snapshot(loc, ("name",))
+    fields = ("name",) + DETAIL_FIELDS
+    before = snapshot(loc, fields)
     if body.name is not None:
         loc.name = _check_loc_name(db, loc.account_id, body.name, exclude=loc.id)
+    _apply_details(loc, body)
     bump(loc, ctx.id)
-    audit(db, ctx, "update", "location", loc.id, before, snapshot(loc, ("name",)))
+    audit(db, ctx, "update", "location", loc.id, before, snapshot(loc, fields))
     db.flush()
     etag(response, loc)
     return S.location(loc, A.current_of(db, loc.id))
@@ -456,6 +488,7 @@ class AssignIn(BaseModel):
     endDate: date | None = None
     targetAp: Decimal | None = None
     targetEnrollments: int | None = None
+    notes: str | None = None   # for the assigned agents; on a bulk assign, null keeps each location's notes
 
 
 def _assignable(db: Session, uid: uuid.UUID, label: str) -> User:
@@ -492,15 +525,17 @@ def assign(body: AssignIn, key: str | None = Depends(idempotency_key), ctx: Ctx 
             raise bad_request(f"{loc.name} is disabled. Enable it in Locations first.", "LOCATION_DISABLED")
         la = A.current_of(db, loc.id)
         t_ap, t_en = body.targetAp, body.targetEnrollments
+        notes = (body.notes or "").strip() or None
         if bulk and la:
             t_ap = la.target_ap if t_ap is None else t_ap
             t_en = la.target_enrollments if t_en is None else t_en
+            notes = la.notes if body.notes is None else notes
         if la:
             A.end(db, la, "reassigned", ctx.id)
         new = LocationAssignment(location_id=loc.id, primary_agent_id=primary.id,
                                  secondary_agent_id=secondary.id if secondary else None,
                                  start_date=body.startDate, end_date=end_date, target_ap=t_ap, target_enrollments=t_en,
-                                 is_current=True, created_by=ctx.id, updated_by=ctx.id)
+                                 notes=notes, is_current=True, created_by=ctx.id, updated_by=ctx.id)
         db.add(new)
         db.flush()
         audit(db, ctx, "assign", "location", loc.id, before=S.assignment(la), after=S.assignment(new))

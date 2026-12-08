@@ -21,6 +21,9 @@ function Sidebar({ mobileOpen, closeMobile }: { mobileOpen: boolean; closeMobile
   const loc = useLocation();
   const work = useAssignedWork();
   const badge = me.role === 'admin' ? 0 : (work.data?.newCount || 0);
+  const groups = useQuery({ queryKey: ['groups', 'pending-count'], queryFn: () => get('/groups/pending-count'), enabled: me.role === 'admin',
+    refetchInterval: 60_000 });
+  const pendingGroups = groups.data?.pending || 0;
   const [collapsed, setCollapsed] = useState(() => {
     const p = me.preferences.sidebarCollapsed;
     return p ? p === 'true' : window.innerWidth < 900;
@@ -49,6 +52,7 @@ function Sidebar({ mobileOpen, closeMobile }: { mobileOpen: boolean; closeMobile
       className={({ isActive }) => 'sidebar-link' + (sub ? ' sidebar-sublink' : '') + (isActive ? ' active' : '')}>
       <Icon name={l.icon} /><span className="sidebar-link-label">{l.label}</span>
       {l.badge === 'assignments' && badge > 0 && <span className="nav-badge" title={`${badge} new work assignment${badge > 1 ? 's' : ''}`}>{badge}</span>}
+      {l.badge === 'groups' && pendingGroups > 0 && <span className="nav-badge" title={`${pendingGroups} group${pendingGroups > 1 ? 's' : ''} to review`}>{pendingGroups}</span>}
     </NavLink>
   );
 

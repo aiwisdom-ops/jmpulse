@@ -32,7 +32,8 @@ def team(t: M.Team) -> dict:
             "regions": [region(r) for r in t.regions], "regionName": t.region_names or None, "version": t.version}
 
 
-def user(u: M.User, password_status: str | None = None) -> dict:
+def user(u: M.User, password_status: str | None = None, private: bool = False) -> dict:
+    """private=True adds the agent's licensing and contact details (admins, and the user themself)."""
     d = {"id": sid(u.id), "name": u.name, "email": u.email, "role": u.role, "teamId": sid(u.team_id),
          "teamName": u.team.name if u.team else None,
          "regionIds": [sid(i) for i in u.region_ids], "regionName": u.region_names or None,
@@ -41,6 +42,14 @@ def user(u: M.User, password_status: str | None = None) -> dict:
          "createdAt": iso(u.created_at), "version": u.version}
     if password_status is not None:
         d["passwordStatus"] = password_status
+    if private:
+        d["details"] = {
+            "chubbWritingNumber": u.chubb_writing_number, "nlgWritingNumber": u.nlg_writing_number,
+            "fl215LicenseNumber": u.fl_215_license_number, "npn": u.npn, "cellPhone": u.cell_phone,
+            "address": {"line1": u.address_line1, "line2": u.address_line2, "city": u.city, "state": u.state,
+                        "zip": u.zip},
+            "ltcCertificateNumber": u.ltc_certificate_number,
+        }
     return d
 
 
@@ -134,6 +143,8 @@ def prospect(p: M.Prospect, owner: M.User | None = None) -> dict:
             "business": p.business, "employees": p.employees, "contactName": p.contact_name,
             "contactTitle": p.contact_title, "phone": p.phone, "email": p.email, "location": p.location,
             "paymentMethod": p.payment_method, "status": p.status, "notes": p.notes,
+            "reviewStatus": p.review_status, "reviewedAt": iso(p.reviewed_at), "reviewNote": p.review_note,
+            "locationId": sid(p.location_id), "createdAt": iso(p.created_at),
             "updatedAt": iso(p.updated_at), "version": p.version}
 
 

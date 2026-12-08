@@ -18,6 +18,12 @@ const LOC_STATUS_HINT: Record<string, string> = {
 };
 const PROSPECT_STATUSES = ['Contacted', 'Appointment Set', 'Appointment Follow-up', 'Enrollment Scheduled', 'Enrollment Completed'];
 const P_BADGE: Record<string, string> = { 'Appointment Set': 'badge-blue', 'Enrollment Scheduled': 'badge-purple', 'Enrollment Completed': 'badge-green', 'Appointment Follow-up': 'badge-amber', Contacted: 'badge-gray' };
+const REVIEW_BADGE: Record<string, string> = { Pending: 'badge-amber', Confirmed: 'badge-green', Rejected: 'badge-red' };
+const REVIEW_HINT: Record<string, string> = {
+  Pending: 'Waiting for an admin to confirm this group.',
+  Confirmed: 'An admin confirmed this group. It is now a location on the Referral account, under Assigned Locations.',
+  Rejected: 'An admin rejected this group.',
+};
 const ACTIVITY: Record<string, [string, string]> = {
   not_worked: ['badge-red', 'Not Worked'], expiring: ['badge-amber', 'Expiring Soon'], worked: ['badge-green', 'Worked'], ended: ['badge-gray', 'Window Ended'],
 };
@@ -132,6 +138,8 @@ export default function MyLocations() {
                     <div className="muted" style={{ fontSize: 12 }}>{[p.phone, p.email].filter(Boolean).join(' · ')}</div></td>
                   <td style={{ fontSize: 12.5 }}>{p.paymentMethod}</td>
                   <td><span className={'badge ' + (P_BADGE[p.status] || 'badge-gray')}>{p.status}</span>
+                    <div style={{ marginTop: 4 }}><span className={'badge ' + (REVIEW_BADGE[p.reviewStatus] || 'badge-gray')} title={REVIEW_HINT[p.reviewStatus]}>{p.reviewStatus === 'Pending' ? 'Pending Review' : p.reviewStatus}</span></div>
+                    {p.reviewStatus === 'Rejected' && p.reviewNote && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Reason: {p.reviewNote}</div>}
                     <div className="faint" style={{ fontSize: 11.5, marginTop: 4 }}>Updated {fmtDate(p.updatedAt)}</div></td>
                   {teamView && <td className="muted">{p.agentName}</td>}
                   <td>{p.agentId === me.user.id && <button className="btn btn-secondary btn-sm" onClick={() => setEditP(p)}>Edit</button>}</td>

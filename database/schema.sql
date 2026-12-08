@@ -87,6 +87,18 @@ CREATE TABLE app_user (
   start_date               date,
   employee_code            varchar(30),           -- e.g. JM-001 from the current agent roster
   default_weekly_apv_goal  numeric(12,2) CHECK (default_weekly_apv_goal >= 0),  -- NULL: derived from the Monthly AP goal (x 12 / 52)
+  -- Agent licensing and contact details, captured when an agent is added (all optional).
+  chubb_writing_number     varchar(30),
+  nlg_writing_number       varchar(30),           -- National Life Group
+  fl_215_license_number    varchar(30),           -- Florida 2-15 (Life, Health and Variable Annuity) license
+  npn                      varchar(10) CHECK (npn ~ '^[0-9]{1,10}$'),  -- National Producer Number
+  cell_phone               varchar(20),
+  address_line1            varchar(150),
+  address_line2            varchar(150),
+  city                     varchar(80),
+  state                    char(2) CHECK (state ~ '^[A-Z]{2}$'),
+  zip                      varchar(10) CHECK (zip ~ '^[0-9]{5}(-[0-9]{4})?$'),
+  ltc_certificate_number   varchar(30),           -- Long Term Care certificate
   version                  integer NOT NULL DEFAULT 1,
   created_at               timestamptz NOT NULL DEFAULT now(),
   updated_at               timestamptz NOT NULL DEFAULT now(),
@@ -384,15 +396,23 @@ CREATE TABLE prospect (
   status          varchar(30) NOT NULL DEFAULT 'Contacted' CHECK (status IN
                     ('Contacted', 'Appointment Set', 'Appointment Follow-up', 'Enrollment Scheduled', 'Enrollment Completed')),
   notes           text,
+  -- Admin review of a new group: once confirmed it becomes a location on the Referral account.
+  review_status   varchar(10) NOT NULL DEFAULT 'Pending' CHECK (review_status IN ('Pending', 'Confirmed', 'Rejected')),
+  reviewed_by     uuid REFERENCES app_user(id),
+  reviewed_at     timestamptz,
+  review_note     text,                 -- the admin's reason when rejecting
+  location_id     uuid REFERENCES location(id),
   version         integer NOT NULL DEFAULT 1,
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
   created_by      uuid REFERENCES app_user(id),
   updated_by      uuid REFERENCES app_user(id),
   deleted_at      timestamptz,
+  CONSTRAINT prospect_confirmed_has_location CHECK (review_status <> 'Confirmed' OR location_id IS NOT NULL),
   CONSTRAINT prospect_reachable CHECK (coalesce(btrim(phone), '') <> '' OR coalesce(btrim(email), '') <> '')
 );
 CREATE INDEX prospect_agent_ix ON prospect (agent_id) WHERE deleted_at IS NULL;
+CREATE INDEX prospect_review_ix ON prospect (review_status) WHERE deleted_at IS NULL;
 
 -- ---------------------------------------------------------------------
 -- Activity (one row per employee interview)
@@ -662,7 +682,7 @@ CREATE TABLE idempotency_record (
 CREATE TABLE notification_log (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id     uuid NOT NULL REFERENCES app_user(id) ON DELETE CASCADE,
-  trigger     varchar(30) NOT NULL,      -- 'new_assignment', 'work_soon', 'unscheduled_agents', 'location_expiring'
+  trigger     varchar(30) NOT NULL,      -- 'new_assignment', 'work_soon', 'unscheduled_agents', 'location_expiring', 'new_group'
   target_id   varchar(100) NOT NULL,     -- event id, location id, or week key
   channel     varchar(10) NOT NULL CHECK (channel IN ('inapp', 'push', 'email')),
   title       varchar(200) NOT NULL,     -- never contains employee PII (REQ-NOT-03)

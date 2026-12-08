@@ -79,6 +79,17 @@ class User(Base, Audited, Versioned):
     start_date: Mapped[date | None] = mapped_column(Date)
     employee_code: Mapped[str | None] = mapped_column(String(30))
     default_weekly_apv_goal: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)  # None = derived from the monthly goal
+    chubb_writing_number: Mapped[str | None] = mapped_column(String(30))
+    nlg_writing_number: Mapped[str | None] = mapped_column(String(30))
+    fl_215_license_number: Mapped[str | None] = mapped_column(String(30))
+    npn: Mapped[str | None] = mapped_column(String(10))
+    cell_phone: Mapped[str | None] = mapped_column(String(20))
+    address_line1: Mapped[str | None] = mapped_column(String(150))
+    address_line2: Mapped[str | None] = mapped_column(String(150))
+    city: Mapped[str | None] = mapped_column(String(80))
+    state: Mapped[str | None] = mapped_column(String(2))
+    zip: Mapped[str | None] = mapped_column(String(10))
+    ltc_certificate_number: Mapped[str | None] = mapped_column(String(30))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     team: Mapped[Team | None] = relationship(lazy="joined")
 
@@ -272,6 +283,11 @@ class Prospect(Base, Audited, Versioned):
     payment_method: Mapped[str] = mapped_column(String(20), default="Payroll")
     status: Mapped[str] = mapped_column(String(30), default="Contacted")
     notes: Mapped[str | None] = mapped_column(Text)
+    review_status: Mapped[str] = mapped_column(String(10), default="Pending")
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("app_user.id"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(Text)
+    location_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("location.id"))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

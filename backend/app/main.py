@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import errors
 from .config import get_settings
-from .routers import activity, auth, book, calendar, carriers, imports, me, metrics, misc, org, reports, users
+from .routers import activity, auth, book, calendar, carriers, groups, imports, me, metrics, misc, org, reports, users
 
 API = "/api/v1"
 
@@ -70,7 +70,7 @@ async def request_context(request: Request, call_next):
 
 
 for r in (auth.router, me.router, users.router, org.router, book.router, activity.router, calendar.router,
-          metrics.router, reports.router, imports.router, misc.router, carriers.router):
+          metrics.router, reports.router, imports.router, misc.router, carriers.router, groups.router):
     app.include_router(r, prefix=API)
 
 

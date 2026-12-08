@@ -17,6 +17,14 @@ const ROLE_HINT: Record<string, string> = {
 };
 const PW_RULE = 'At least 8 characters, with a letter and a number.';
 
+type Details = { chubbWritingNumber: string; nlgWritingNumber: string; fl215LicenseNumber: string; npn: string; cellPhone: string; ltcCertificateNumber: string;
+  address: { line1: string; line2: string; city: string; state: string; zip: string } };
+const blankDetails = (d?: any): Details => ({
+  chubbWritingNumber: d?.chubbWritingNumber || '', nlgWritingNumber: d?.nlgWritingNumber || '', fl215LicenseNumber: d?.fl215LicenseNumber || '',
+  npn: d?.npn || '', cellPhone: d?.cellPhone || '', ltcCertificateNumber: d?.ltcCertificateNumber || '',
+  address: { line1: d?.address?.line1 || '', line2: d?.address?.line2 || '', city: d?.address?.city || '', state: d?.address?.state || '', zip: d?.address?.zip || '' },
+});
+
 function PwInput({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   return <PasswordInput id={id} autoComplete="new-password" value={value} onChange={e => onChange(e.target.value)} placeholder="New password" />;
 }
@@ -111,12 +119,17 @@ function UserModal({ u, teams, users, defaultTeam, onClose }: { u: any; teams: a
   const [f, setF] = useState({ name: u?.name || '', email: u?.email || '', role: u?.role || 'agent', teamId: u?.teamId || defaultTeam || teams[0]?.id || '', startDate: me.today });
   const [pwMode, setPwMode] = useState<'default' | 'custom'>('default');
   const [pw, setPwv] = useState('');
+  const [d, setD] = useState<Details>(blankDetails(u?.details));
   const [err, setErr] = useState('');
   const self = u && u.id === me.user.id;
+  const setAddr = (k: keyof Details['address'], v: string) => setD({ ...d, address: { ...d.address, [k]: v } });
+
   const team = teams.find(t => t.id === f.teamId);
   const otherLeader = f.role === 'team_leader' && team && users.find(x => x.teamId === team.id && x.role === 'team_leader' && x.status === 'Active' && (!u || x.id !== u.id));
   const save = async () => {
-    const body: any = { name: f.name, email: f.email, role: f.role, teamId: f.role === 'admin' ? null : f.teamId };
+    const field = f.role !== 'admin';
+    const body: any = { name: f.name, email: f.email, role: f.role, teamId: field ? f.teamId : null };
+    if (field) body.details = d;
     if (!u) { body.startDate = f.startDate; if (pwMode === 'custom') body.password = pw; }
     const r = await run(() => u ? patch(`/users/${u.id}`, body, u.version) : post('/users', body),
       u ? `${f.name} updated` : `${f.name} added as ${ROLE_LABEL[f.role]}${team && f.role !== 'admin' ? ' on ' + team.name : ''}${pwMode === 'custom' ? ' with the password you set' : ''}`,
@@ -124,7 +137,7 @@ function UserModal({ u, teams, users, defaultTeam, onClose }: { u: any; teams: a
     if (r) onClose();
   };
   return (
-    <Modal open title={u ? 'Edit User' : 'Add User'} onClose={onClose}
+    <Modal open title={u ? 'Edit User' : 'Add User'} onClose={onClose} maxWidth={f.role !== 'admin' ? 680 : undefined}
       footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{u ? 'Save Changes' : 'Add User'}</button></>}>
       <Field label="Full Name" htmlFor="a-name"><input type="text" id="a-name" placeholder="Jane Doe" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="JM Benefits Email" htmlFor="a-email"><input type="text" id="a-email" placeholder="jane.doe@jmbenefits.com" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
@@ -133,6 +146,24 @@ function UserModal({ u, teams, users, defaultTeam, onClose }: { u: any; teams: a
           <option value="agent">Agent</option><option value="team_leader">Team Leader</option><option value="admin">Admin</option></select></Field>
       {f.role !== 'admin' && <Field label="Team" htmlFor="a-team" hint={otherLeader ? `${team.name} already has a team leader (${otherLeader.name}). Both will lead the team.` : u && u.teamId && u.teamId !== f.teamId ? 'Their current location assignments stay as they are.' : undefined}>
         <select id="a-team" value={f.teamId} onChange={e => setF({ ...f, teamId: e.target.value })}>{teams.map(t => <option key={t.id} value={t.id}>{t.name} ({t.regionName})</option>)}</select></Field>}
+      {f.role !== 'admin' && <>
+        <div className="section-title" style={{ marginTop: 6 }}>Agent Details</div>
+        <div className="form-grid">
+          <Field label="Chubb Writing Number" htmlFor="a-chubb"><input type="text" id="a-chubb" maxLength={30} value={d.chubbWritingNumber} onChange={e => setD({ ...d, chubbWritingNumber: e.target.value })} /></Field>
+          <Field label="National Life Group Writing Number" htmlFor="a-nlg"><input type="text" id="a-nlg" maxLength={30} value={d.nlgWritingNumber} onChange={e => setD({ ...d, nlgWritingNumber: e.target.value })} /></Field>
+          <Field label="FL 2-15 License Number" htmlFor="a-fl215"><input type="text" id="a-fl215" maxLength={30} value={d.fl215LicenseNumber} onChange={e => setD({ ...d, fl215LicenseNumber: e.target.value })} /></Field>
+          <Field label="NPN" htmlFor="a-npn" hint="National Producer Number, up to 10 digits."><input type="text" id="a-npn" inputMode="numeric" maxLength={10} value={d.npn} onChange={e => setD({ ...d, npn: e.target.value.replace(/\D/g, '') })} /></Field>
+          <Field label="Cell Phone" htmlFor="a-cell"><input type="tel" id="a-cell" autoComplete="off" placeholder="(555) 555-5555" maxLength={20} value={d.cellPhone} onChange={e => setD({ ...d, cellPhone: e.target.value })} /></Field>
+          <Field label="Long Term Care Certificate Number" htmlFor="a-ltc"><input type="text" id="a-ltc" maxLength={30} value={d.ltcCertificateNumber} onChange={e => setD({ ...d, ltcCertificateNumber: e.target.value })} /></Field>
+          <Field label="Street Address" htmlFor="a-addr1" span2><input type="text" id="a-addr1" maxLength={150} value={d.address.line1} onChange={e => setAddr('line1', e.target.value)} /></Field>
+          <Field label="Address Line 2" htmlFor="a-addr2" span2><input type="text" id="a-addr2" placeholder="Apt, suite, unit (optional)" maxLength={150} value={d.address.line2} onChange={e => setAddr('line2', e.target.value)} /></Field>
+          <Field label="City" htmlFor="a-city"><input type="text" id="a-city" maxLength={80} value={d.address.city} onChange={e => setAddr('city', e.target.value)} /></Field>
+          <div className="form-grid" style={{ gap: '0 12px' }}>
+            <Field label="State" htmlFor="a-state"><input type="text" id="a-state" placeholder="FL" maxLength={2} value={d.address.state} onChange={e => setAddr('state', e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} /></Field>
+            <Field label="ZIP" htmlFor="a-zip"><input type="text" id="a-zip" inputMode="numeric" maxLength={10} value={d.address.zip} onChange={e => setAddr('zip', e.target.value)} /></Field>
+          </div>
+        </div>
+      </>}
       {!u && <Field label="Start Date" htmlFor="a-start"><DateInput id="a-start" value={f.startDate} onChange={v => setF({ ...f, startDate: v })} /></Field>}
       {!u && <div className="field-group"><label>Password</label>
         <PillTabs value={pwMode} onChange={setPwMode} style={{ margin: 0 }} label="Password" options={[['default', 'Use default password'], ['custom', 'Set a password']]} />

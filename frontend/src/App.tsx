@@ -21,6 +21,7 @@ import Config from './pages/admin/Config';
 import Carriers from './pages/admin/Carriers';
 import Reports from './pages/admin/Reports';
 import ActivityLogs from './pages/admin/ActivityLogs';
+import Groups from './pages/admin/Groups';
 
 type Role = 'agent' | 'team_leader' | 'admin';
 
@@ -53,6 +54,7 @@ export default function App() {
       <Route path="/admin/accounts" element={<Guard roles={ADMIN}><Accounts /></Guard>} />
       <Route path="/admin/locations" element={<Guard roles={ADMIN}><Locations /></Guard>} />
       <Route path="/admin/assignment" element={<Guard roles={ADMIN}><Assignment /></Guard>} />
+      <Route path="/admin/groups" element={<Guard roles={ADMIN}><Groups /></Guard>} />
       <Route path="/admin/import" element={<Guard roles={ADMIN}><DataImport /></Guard>} />
       <Route path="/admin/agents" element={<Guard roles={ADMIN}><Agents /></Guard>} />
       <Route path="/admin/teams" element={<Guard roles={ADMIN}><Teams /></Guard>} />

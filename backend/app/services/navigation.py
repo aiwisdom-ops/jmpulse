@@ -28,6 +28,7 @@ NAV = {
             {"to": "/admin/accounts", "label": "Accounts", "icon": "building"},
             {"to": "/admin/locations", "label": "Locations", "icon": "pin"},
             {"to": "/admin/assignment", "label": "Location Assignment", "icon": "clipboard"},
+            {"to": "/admin/groups", "label": "Groups", "icon": "users", "badge": "groups"},
         ]},
         {"id": "user-management", "label": "Management", "icon": "users", "children": [
             {"to": "/admin/agents", "label": "Agents", "icon": "user"},

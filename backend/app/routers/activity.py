@@ -23,6 +23,7 @@ from ..errors import ApiError, bad_request, forbidden, not_found
 from ..models import (Account, ActivityEntry, ActivityProductLine, Carrier, CarrierProduct, DeductionFrequency, FollowUp,
                       Location, PdaDetails, Prospect, Referral, User)
 from ..services import assignments as A
+from ..services import notifications as N
 from ..services import serialize as S
 
 router = APIRouter(tags=["activity"])
@@ -664,6 +665,7 @@ def create_prospect(body: ProspectIn, ctx: Ctx = Depends(field_only), db: Sessio
     _apply_prospect(p, body)
     db.add(p)
     db.flush()
+    N.new_group(db, p.id, p.business, ctx.user.name)
     db.refresh(p)
     return S.prospect(p, ctx.user)
 

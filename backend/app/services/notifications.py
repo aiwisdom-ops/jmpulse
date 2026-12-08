@@ -21,6 +21,14 @@ def _log(db: Session, user_id, trigger: str, target: str, title: str, body: str 
     db.execute(stmt.on_conflict_do_nothing(index_elements=["user_id", "trigger", "target_id", "channel"]))
 
 
+def new_group(db: Session, prospect_id, business: str, agent_name: str) -> None:
+    """Tells every active admin, straight away, that an agent added a group to review."""
+    for admin_id in db.scalars(select(User.id).where(User.role == "admin", User.status == "Active",
+                                                     User.deleted_at.is_(None))):
+        _log(db, admin_id, "new_group", str(prospect_id), f"New group to review: {business}",
+             f"Added by {agent_name}", "/admin/groups")
+
+
 def _when(ev: CalendarEvent) -> str:
     s = ev.event_date.strftime("%a %m/%d/%Y")
     return s + (f" at {ev.start_time.strftime('%I:%M %p').lstrip('0')}" if ev.start_time else "")

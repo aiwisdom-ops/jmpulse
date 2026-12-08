@@ -1,6 +1,7 @@
 """Management › Agents (PRD §4.11) and the default password (REQ-AUTH-06)."""
 from __future__ import annotations
 
+import re
 import uuid
 from datetime import date
 from typing import Literal
@@ -24,7 +25,9 @@ from ..services import serialize as S
 
 router = APIRouter(tags=["users"])
 ROLES = ("agent", "team_leader", "admin")
-USER_FIELDS = ("name", "email", "role", "team_id", "status")
+DETAIL_FIELDS = ("chubb_writing_number", "nlg_writing_number", "fl_215_license_number", "npn", "cell_phone",
+                 "address_line1", "address_line2", "city", "state", "zip", "ltc_certificate_number")
+USER_FIELDS = ("name", "email", "role", "team_id", "status", *DETAIL_FIELDS)
 
 
 def _status_map(db: Session, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -81,7 +84,8 @@ def list_users(search: str | None = None, teamId: uuid.UUID | None = None,
     rows = list(db.scalars(q.order_by(func.lower(User.name))))
     pg = page(cursor, limit)
     st = _status_map(db, [u.id for u in rows]) if ctx.is_admin else {}
-    return slice_page(rows, pg, lambda u: S.user(u, st.get(u.id, "default") if ctx.is_admin else None))
+    return slice_page(rows, pg, lambda u: S.user(u, st.get(u.id, "default") if ctx.is_admin else None,
+                                                 private=ctx.is_admin))
 
 
 @router.get("/users/summary")
@@ -98,7 +102,78 @@ def get_user(user_id: uuid.UUID, ctx: Ctx = Depends(current), db: Session = Depe
     u = _get(db, user_id)
     if not ctx.is_admin and u.team_id != ctx.team_id and u.id != ctx.id:
         raise forbidden()
-    return S.user(u, _status_map(db, [u.id]).get(u.id, "default") if ctx.is_admin else None)
+    return S.user(u, _status_map(db, [u.id]).get(u.id, "default") if ctx.is_admin else None,
+                  private=ctx.is_admin or u.id == ctx.id)
+
+
+class AddressIn(BaseModel):
+    line1: str | None = None
+    line2: str | None = None
+    city: str | None = None
+    state: str | None = None
+    zip: str | None = None
+
+
+class DetailsIn(BaseModel):
+    """Agent licensing and contact details. Every field is optional; a blank value clears it."""
+    chubbWritingNumber: str | None = None
+    nlgWritingNumber: str | None = None
+    fl215LicenseNumber: str | None = None
+    npn: str | None = None
+    cellPhone: str | None = None
+    address: AddressIn | None = None
+    ltcCertificateNumber: str | None = None
+
+
+def _clean(v: str | None, label: str, max_len: int) -> str | None:
+    v = (v or "").strip()
+    if len(v) > max_len:
+        raise bad_request(f"{label} can be at most {max_len} characters.", "BAD_DETAILS")
+    return v or None
+
+
+def _apply_details(u: User, d: DetailsIn) -> None:
+    """Validates and sets only the fields the client sent."""
+    sent = d.model_fields_set
+    for key, attr, label in (("chubbWritingNumber", "chubb_writing_number", "Chubb writing number"),
+                             ("nlgWritingNumber", "nlg_writing_number", "National Life Group writing number"),
+                             ("fl215LicenseNumber", "fl_215_license_number", "FL 2-15 license number"),
+                             ("ltcCertificateNumber", "ltc_certificate_number", "Long Term Care certificate number")):
+        if key in sent:
+            setattr(u, attr, _clean(getattr(d, key), label, 30))
+    if "npn" in sent:
+        npn = _clean(d.npn, "NPN", 10)
+        if npn and not re.fullmatch(r"\d{1,10}", npn):
+            raise bad_request("The NPN is up to 10 digits.", "BAD_NPN")
+        u.npn = npn
+    if "cellPhone" in sent:
+        phone = _clean(d.cellPhone, "Cell phone", 20)
+        if phone:
+            digits = re.sub(r"\D", "", phone)
+            if len(digits) == 11 and digits.startswith("1"):
+                digits = digits[1:]
+            if len(digits) != 10:
+                raise bad_request("Enter a 10-digit cell phone number.", "BAD_PHONE")
+            phone = f"({digits[:3]}) {digits[3:6]}-{digits[6:]}"
+        u.cell_phone = phone
+    if "address" in sent and d.address is not None:
+        a, asent = d.address, d.address.model_fields_set
+        if "line1" in asent:
+            u.address_line1 = _clean(a.line1, "Street address", 150)
+        if "line2" in asent:
+            u.address_line2 = _clean(a.line2, "Address line 2", 150)
+        if "city" in asent:
+            u.city = _clean(a.city, "City", 80)
+        if "state" in asent:
+            st = _clean(a.state, "State", 2)
+            if st and not re.fullmatch(r"[A-Za-z]{2}", st):
+                raise bad_request("Use the two-letter state code, such as FL.", "BAD_STATE")
+            u.state = st.upper() if st else None
+        if "zip" in asent:
+            z = _clean(a.zip, "ZIP code", 10)
+            if z and not re.fullmatch(r"\d{5}(-\d{4})?", z):
+                raise bad_request("Enter a 5-digit ZIP code (or ZIP+4).", "BAD_ZIP")
+            u.zip = z
 
 
 class UserIn(BaseModel):
@@ -108,6 +183,7 @@ class UserIn(BaseModel):
     teamId: uuid.UUID | None = None
     startDate: date | None = None
     password: str | None = None   # None → use the default password
+    details: DetailsIn | None = None
 
 
 @router.post("/users", status_code=201)
@@ -127,6 +203,8 @@ def create_user(body: UserIn, response: Response, ctx: Ctx = Depends(admin_only)
     n_before = G.field_user_count(db)
     u = User(name=name, email=email, role=body.role, team_id=team_id, status="Active",
              start_date=body.startDate or clock.today(), created_by=ctx.id, updated_by=ctx.id)
+    if body.details:
+        _apply_details(u, body.details)
     db.add(u)
     db.flush()
     G.adjust_for_change(db, n_before, 1 if G.is_field(u) else 0, ctx.id, ctx.request_id)
@@ -139,7 +217,7 @@ def create_user(body: UserIn, response: Response, ctx: Ctx = Depends(admin_only)
     db.flush()
     db.refresh(u)
     etag(response, u)
-    return S.user(u, "temporary" if body.password else "default")
+    return S.user(u, "temporary" if body.password else "default", private=True)
 
 
 class UserPatch(BaseModel):
@@ -147,6 +225,7 @@ class UserPatch(BaseModel):
     email: str | None = None
     role: Literal["agent", "team_leader", "admin"] | None = None
     teamId: uuid.UUID | None = None
+    details: DetailsIn | None = None
 
 
 @router.patch("/users/{user_id}")
@@ -184,13 +263,15 @@ def patch_user(user_id: uuid.UUID, body: UserPatch, response: Response, version:
         target_team = body.teamId or u.team_id
         u.team_id = _team(db, target_team).id
     u.role = new_role
+    if body.details:
+        _apply_details(u, body.details)
     bump(u, ctx.id)
     G.adjust_for_change(db, n_before, int(G.is_field(u)) - int(was_field), ctx.id, ctx.request_id)
     audit(db, ctx, "update", "user", u.id, before, snapshot(u, USER_FIELDS))
     db.flush()
     db.refresh(u)
     etag(response, u)
-    return S.user(u, _status_map(db, [u.id]).get(u.id, "default"))
+    return S.user(u, _status_map(db, [u.id]).get(u.id, "default"), private=True)
 
 
 @router.post("/users/{user_id}/disable")

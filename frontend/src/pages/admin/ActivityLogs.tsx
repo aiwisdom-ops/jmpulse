@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { download, get, getAll, qs } from '../../api/client';
 import { useMe } from '../../auth';
 import { Shell } from '../../components/Shell';
-import { DateInput, Icon, IconAction, PillTabs, RowActions, useToast } from '../../components/ui';
+import { ComboBox, DateInput, Icon, IconAction, PillTabs, RowActions, useToast } from '../../components/ui';
 import { carriersOf, fmtCurrency, fmtDate, fmtDateTime } from '../../lib/format';
 import { CancelEntry } from '../MyActivity';
 
@@ -34,6 +34,13 @@ export default function ActivityLogs() {
   const people = useMemo(() => [...(users.data || [])].sort((a: any, b: any) => a.name.localeCompare(b.name)), [users.data]);
   const locs = useMemo(() => (locations.data || []).filter((l: any) => !accountId || l.accountId === accountId)
     .sort((a: any, b: any) => a.name.localeCompare(b.name)), [locations.data, accountId]);
+  const agentOptions = useMemo(() => [
+    { value: me.user.id, label: `My logs (${me.user.name})` },
+    ...people.filter((u: any) => u.id !== me.user.id).map((u: any) => ({
+      value: u.id, label: u.name + (u.role !== 'agent' ? ` (${ROLE[u.role]})` : '') + (u.status === 'Disabled' ? ' — disabled' : '') })),
+  ], [people, me.user.id, me.user.name]);
+  const locationOptions = useMemo(() => locs.map((l: any) => ({ value: l.id, label: l.name + (accountId ? '' : ` — ${l.accountName}`) })),
+    [locs, accountId]);
 
   // Search as you type, without a request per keystroke.
   useEffect(() => { const t = window.setTimeout(() => setQ(text.trim()), 300); return () => window.clearTimeout(t); }, [text]);
@@ -80,12 +87,8 @@ export default function ActivityLogs() {
 
       <div className="filter-bar">
         <div className="field"><label htmlFor="al-agent">Agent</label>
-          <select id="al-agent" value={agentId} onChange={e => setAgentId(e.target.value)}>
-            <option value="">All Agents</option>
-            <option value={me.user.id}>My logs ({me.user.name})</option>
-            {people.filter((u: any) => u.id !== me.user.id).map((u: any) =>
-              <option key={u.id} value={u.id}>{u.name}{u.role !== 'agent' ? ` (${ROLE[u.role]})` : ''}{u.status === 'Disabled' ? ' — disabled' : ''}</option>)}
-          </select></div>
+          <ComboBox id="al-agent" value={agentId} onChange={setAgentId} options={agentOptions} emptyLabel="All Agents"
+            placeholder="All Agents (type to search)" loading={users.isLoading} /></div>
         <div className="field"><label htmlFor="al-from">From</label>
           <DateInput id="al-from" value={start} max={end || me.today} onChange={setStart} /></div>
         <div className="field"><label htmlFor="al-to">To</label>
@@ -96,10 +99,8 @@ export default function ActivityLogs() {
             {(accounts.data || []).map((a: any) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select></div>
         <div className="field"><label htmlFor="al-location">Location</label>
-          <select id="al-location" value={locationId} onChange={e => setLocationId(e.target.value)}>
-            <option value="">All Locations</option>
-            {locs.map((l: any) => <option key={l.id} value={l.id}>{l.name}{accountId ? '' : ` — ${l.accountName}`}</option>)}
-          </select></div>
+          <ComboBox id="al-location" value={locationId} onChange={setLocationId} options={locationOptions} emptyLabel="All Locations"
+            placeholder="All Locations (type to search)" loading={locations.isLoading} /></div>
       </div>
       <div className="filter-bar">
         <div className="search-input" style={{ flex: 1, minWidth: 220 }}>

@@ -69,7 +69,7 @@ export default function Agents() {
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn btn-secondary" onClick={() => setPw(true)}>Default Password</button>
           <button className="btn btn-secondary" onClick={() => setCsv(true)}>Upload CSV</button>
-          <button className="btn btn-primary" onClick={() => setEdit(null)}>+ Add User</button>
+          <button className="btn btn-primary" onClick={() => setEdit(null)}>+ Add Agent</button>
         </div>
       </div>
       {summary.data && <Summary cards={[['Agents', summary.data.agents], ['Team Leaders', summary.data.teamLeaders], ['Admins', summary.data.admins], ['Disabled', summary.data.disabled]]} />}
@@ -137,8 +137,8 @@ function UserModal({ u, teams, users, defaultTeam, onClose }: { u: any; teams: a
     if (r) onClose();
   };
   return (
-    <Modal open title={u ? 'Edit User' : 'Add User'} onClose={onClose} maxWidth={f.role !== 'admin' ? 680 : undefined}
-      footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{u ? 'Save Changes' : 'Add User'}</button></>}>
+    <Modal open title={u ? 'Edit Agent' : 'Add Agent'} onClose={onClose} maxWidth={f.role !== 'admin' ? 680 : undefined}
+      footer={<><button className="btn btn-secondary" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={save}>{u ? 'Save Changes' : 'Add Agent'}</button></>}>
       <Field label="Full Name" htmlFor="a-name"><input type="text" id="a-name" placeholder="Jane Doe" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="JM Benefits Email" htmlFor="a-email"><input type="text" id="a-email" placeholder="jane.doe@jmbenefits.com" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
       <Field label="Role" htmlFor="a-role" hint={self ? "You can't change your own role." : ROLE_HINT[f.role]}>

@@ -15,7 +15,7 @@ from ..db import get_db
 from ..deps import Ctx, audit, config_value, current
 from ..domain import rules as R
 from ..errors import bad_request, forbidden, not_found
-from ..models import Account, ActivityEntry, MonthlyGoal, Region, Team, User, WeeklyGoal
+from ..models import Account, ActivityEntry, Location, MonthlyGoal, Region, Team, User, WeeklyGoal
 from ..services import goals as G
 from ..services import metrics as MX
 from ..services import serialize as S
@@ -48,6 +48,16 @@ def company_goal(ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
 def kpis(f: MX.Filter = Depends(_filter), ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
     f = MX.scoped(db, ctx, f)
     return {"kpis": MX.kpis(db, f).as_dict(), **_goals(db), "start": f.start.isoformat(), "end": f.end.isoformat()}
+
+
+@router.get("/metrics/ap-breakdown")
+def ap_breakdown(f: MX.Filter = Depends(_filter), ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+    """Total AP card drill-down: the same scope and filters as /metrics/kpis, split by carrier and product."""
+    f = MX.scoped(db, ctx, f)
+    lookups = (("region", f.region_id, Region), ("team", f.team_id, Team), ("agent", f.agent_id, User),
+               ("account", f.account_id, Account), ("location", f.location_id, Location))
+    names = {f"{k}Name": (o.name if oid and (o := db.get(model, oid)) else None) for k, oid, model in lookups}
+    return {**MX.ap_breakdown(db, f), "start": f.start.isoformat(), "end": f.end.isoformat(), "filters": names}
 
 
 @router.get("/metrics/by-region")

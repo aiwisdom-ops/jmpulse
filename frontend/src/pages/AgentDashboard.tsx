@@ -9,12 +9,12 @@ import { carriersOf, daysBetween, fmtCurrency, fmtDate, fmtDow, fmtNumber, fmtPe
 
 const STATUS_BADGE: Record<string, string> = { Enrolled: 'badge-green', Waived: 'badge-gray', 'Follow-Up': 'badge-amber' };
 
-export function kpiCards(k: any, ppiGoal: number) {
+export function kpiCards(k: any, ppiGoal: number, apLink?: string) {
   return [
     { label: 'Employees Seen', value: fmtNumber(k.seen) },
     { label: 'Employees Closed', value: fmtNumber(k.closed) },
     { label: 'Closing Ratio', value: fmtPercent(k.closingRatio) },
-    { label: 'Total AP', value: fmtCurrency(k.totalAp), accent: true },
+    { label: 'Total AP', value: fmtCurrency(k.totalAp), accent: true, to: apLink, sub: apLink ? 'By carrier & product →' : undefined },
     { label: 'PPI', value: fmtCurrency(k.ppi), sub: 'Premium per interview · Target: ' + fmtCurrency(ppiGoal) },
     { label: 'Referrals', value: fmtNumber(k.referrals) },
     { label: 'Follow-Ups', value: fmtNumber(k.followUps) },
@@ -101,7 +101,7 @@ export default function AgentDashboard() {
       )}
 
       <ErrorBox error={kpis.error} />
-      {kpis.data ? <KpiGrid cards={kpiCards(kpis.data.kpis, kpis.data.ppiGoal)} /> : <Loading />}
+      {kpis.data ? <KpiGrid cards={kpiCards(kpis.data.kpis, kpis.data.ppiGoal, '/ap-breakdown' + qs({ range, agentId: me.user.id }))} /> : <Loading />}
 
       <div className="card" style={{ marginBottom: 18 }}>
         <div className="card-header"><h3>My Assigned Work</h3><Link to="/calendar" className="btn btn-ghost btn-sm">Open calendar →</Link></div>

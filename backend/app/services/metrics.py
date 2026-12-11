@@ -14,7 +14,7 @@ from ..deps import Ctx, config_value
 from ..domain import rules as R
 from ..errors import ApiError, bad_request, forbidden
 from . import goals as G
-from ..models import Account, ActivityEntry, CalendarEvent, EventAttendee, Team, User, WeeklyGoal
+from ..models import Account, ActivityEntry, ActivityProductLine, CalendarEvent, EventAttendee, Team, User, WeeklyGoal
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,70 @@ def grouped(db: Session, f: Filter, by: str) -> dict[uuid.UUID, R.Kpis]:
          .join(Account, Account.id == ActivityEntry.account_id)
          .outerjoin(Team, Team.id == User.team_id).where(*_base(f)).group_by(key))
     return {row[0]: R.kpis_from_aggregate(*row[1:]) for row in db.execute(q) if row[0] is not None}
+
+
+UNSPECIFIED_CARRIER = "Unspecified carrier"
+UNSPECIFIED_PRODUCT = "Unspecified product"
+
+
+def ap_breakdown(db: Session, f: Filter) -> dict:
+    """Total AP split by carrier and product, over exactly the entries the Total AP KPI counts.
+
+    An entry's stored total_ap is shared out across its Payroll Deduction rows in proportion to each row's newly
+    written premium (the increases), the last row taking the rounding cent, so the parts always add up to the KPI.
+    Entries without rows (legacy single-carrier entries, imports) count under their carrier and Unspecified product."""
+    entries = (select(ActivityEntry.id, ActivityEntry.total_ap, ActivityEntry.carrier).select_from(ActivityEntry)
+               .join(User, User.id == ActivityEntry.agent_id).join(Account, Account.id == ActivityEntry.account_id)
+               .outerjoin(Team, Team.id == User.team_id)
+               .where(*_base(f), ActivityEntry.status == "Enrolled", ActivityEntry.total_ap > 0))
+    rows = db.execute(entries).all()
+    lines: dict[uuid.UUID, list[tuple[str, str, Decimal]]] = {}
+    if rows:
+        ids = select(entries.subquery().c.id)
+        for eid, c, p, ch in db.execute(
+                select(ActivityProductLine.entry_id, ActivityProductLine.carrier_name, ActivityProductLine.product_name,
+                       ActivityProductLine.change_deduction)
+                .where(ActivityProductLine.entry_id.in_(ids))
+                .order_by(ActivityProductLine.entry_id, ActivityProductLine.sort_order)):
+            if ch and ch > 0:
+                lines.setdefault(eid, []).append((c, p, Decimal(ch)))
+
+    cents = Decimal("0.01")
+    carriers: dict[str, dict] = {}
+    total = Decimal("0")
+
+    def add(carrier: str, product: str, ap: Decimal, eid: uuid.UUID) -> None:
+        c = carriers.setdefault(carrier, {"ap": Decimal("0"), "entries": set(), "products": {}})
+        c["ap"] += ap
+        c["entries"].add(eid)
+        p = c["products"].setdefault(product, {"ap": Decimal("0"), "entries": set()})
+        p["ap"] += ap
+        p["entries"].add(eid)
+
+    for eid, ap, carrier in rows:
+        ap = Decimal(ap)
+        total += ap
+        parts = lines.get(eid)
+        if not parts:
+            add(carrier if carrier and carrier != "Multiple" else UNSPECIFIED_CARRIER, UNSPECIFIED_PRODUCT, ap, eid)
+            continue
+        weight = sum(w for _, _, w in parts)
+        left = ap
+        for i, (c, p, w) in enumerate(parts):
+            share = left if i == len(parts) - 1 else (ap * w / weight).quantize(cents)
+            left -= share
+            add(c, p, share, eid)
+
+    def pct(x: Decimal) -> float:
+        return round(float(x / total), 6) if total else 0.0
+
+    items = [{"carrier": name, "totalAp": float(c["ap"]), "share": pct(c["ap"]), "enrollments": len(c["entries"]),
+              "products": sorted(({"product": pn, "totalAp": float(p["ap"]), "share": pct(p["ap"]),
+                                   "enrollments": len(p["entries"])} for pn, p in c["products"].items()),
+                                 key=lambda x: (-x["totalAp"], x["product"].lower()))}
+             for name, c in carriers.items()]
+    items.sort(key=lambda x: (-x["totalAp"], x["carrier"].lower()))
+    return {"totalAp": float(total), "enrollments": len(rows), "carriers": items}
 
 
 # ---------------- Weekly plan (§5.4) ----------------

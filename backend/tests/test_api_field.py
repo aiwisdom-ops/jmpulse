@@ -628,3 +628,41 @@ def test_admin_exports_activity_logs_to_excel(world):
     # Agents export only what they can see.
     other = as_user(agent).get(f"/activity-entries/export?agentId={world.admin.id}")
     assert other.status_code == 403
+
+
+def test_ap_breakdown_by_carrier_and_product_adds_up(world):
+    _, agent, acc, loc, _ = _bcsb_setup(world)
+    other = world.user("Other Agent", team=world.team("Other Team", world.region))
+    admin = as_user(world.admin)
+    chubb = admin.post("/carriers", {"name": "Chubb"}).json()
+    aflac = admin.post("/carriers", {"name": "Aflac"}).json()
+    term = admin.post(f"/carriers/{chubb['id']}/products", {"name": "Term Life"}).json()
+    acc_p = admin.post(f"/carriers/{chubb['id']}/products", {"name": "Accident"}).json()
+    ghi = admin.post(f"/carriers/{aflac['id']}/products", {"name": "Hospital"}).json()
+    api = as_user(agent)
+    row = lambda p, cur, ch: {"carrierProductId": p["id"], "currentDeduction": cur, "changeDeduction": ch}
+    # $10.01 + $3.33 newly written x 20 pays = $266.80; the stopped Hospital deduction adds nothing
+    api.post("/activity-entries", _pda_body(acc, loc, carrier=None, deductionAmount=None,
+                                            productLines=[row(term, 0, 10.01), row(acc_p, 0, 3.33), row(ghi, 5, -5)]))
+    api.post("/activity-entries", _pda_body(acc, loc, carrier=None, deductionAmount=None,
+                                            productLines=[row(ghi, 0, 7)]))                       # $140
+    api.post("/activity-entries", _pda_body(acc, loc, carrier="Colonial", deductionAmount=5))      # legacy: $100
+    api.post("/activity-entries", _pda_body(acc, loc, status="Waived"))
+    world.entry(other, loc, ap="1000")                                                             # not the agent's
+
+    mine = api.get("/metrics/ap-breakdown?range=month").json()
+    kpi = api.get("/metrics/kpis?range=month").json()["kpis"]["totalAp"]
+    assert mine["totalAp"] == kpi == 506.80 and mine["enrollments"] == 3
+    assert round(sum(c["totalAp"] for c in mine["carriers"]), 2) == kpi
+    by = {c["carrier"]: c for c in mine["carriers"]}
+    assert [c["carrier"] for c in mine["carriers"]] == ["Chubb", "Aflac", "Colonial"]
+    assert by["Chubb"]["totalAp"] == 266.80 and by["Chubb"]["enrollments"] == 1
+    assert [(p["product"], p["totalAp"]) for p in by["Chubb"]["products"]] == [("Term Life", 200.20), ("Accident", 66.60)]
+    assert [(p["product"], p["totalAp"]) for p in by["Aflac"]["products"]] == [("Hospital", 140.0)]
+    assert [(p["product"], p["totalAp"]) for p in by["Colonial"]["products"]] == [("Unspecified product", 100.0)]
+    # An agent asking for someone else's numbers is refused; an admin sees everyone, and filters apply
+    assert api.get(f"/metrics/ap-breakdown?agentId={other.id}").status_code == 403
+    every = admin.get("/metrics/ap-breakdown").json()
+    assert every["totalAp"] == admin.get("/metrics/kpis").json()["kpis"]["totalAp"] == 1506.80
+    one = admin.get(f"/metrics/ap-breakdown?agentId={agent.id}").json()
+    assert one["totalAp"] == 506.80 and one["filters"]["agentName"] == "Alyssa Johnson"

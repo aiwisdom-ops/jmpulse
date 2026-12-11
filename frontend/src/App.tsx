@@ -10,6 +10,7 @@ import LogActivity from './pages/LogActivity';
 import MyLocations from './pages/MyLocations';
 import MyActivity from './pages/MyActivity';
 import CalendarPage from './pages/Calendar';
+import ApBreakdown from './pages/ApBreakdown';
 import Accounts from './pages/admin/Accounts';
 import Locations from './pages/admin/Locations';
 import Assignment from './pages/admin/Assignment';
@@ -49,6 +50,7 @@ export default function App() {
       <Route path="/my-locations" element={<Guard roles={FIELD}><MyLocations /></Guard>} />
       <Route path="/my-activity" element={<Guard roles={FIELD}><MyActivity /></Guard>} />
       <Route path="/my-activity/:id/edit" element={<Guard roles={[...FIELD, 'admin']}><LogActivity key="edit" /></Guard>} />
+      <Route path="/ap-breakdown" element={<Guard roles={[...FIELD, 'admin']}><ApBreakdown /></Guard>} />
       <Route path="/calendar" element={<Guard><CalendarPage /></Guard>} />
       <Route path="/admin/activity-logs" element={<Guard roles={ADMIN}><ActivityLogs /></Guard>} />
       <Route path="/admin/accounts" element={<Guard roles={ADMIN}><Accounts /></Guard>} />

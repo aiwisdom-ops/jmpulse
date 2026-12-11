@@ -99,7 +99,7 @@ export default function ManagementDashboard() {
       </div>
 
       <ErrorBox error={kpis.error} />
-      {kpis.data ? <KpiGrid cards={kpiCards(kpis.data.kpis, kpis.data.ppiGoal)} /> : <Loading />}
+      {kpis.data ? <KpiGrid cards={kpiCards(kpis.data.kpis, kpis.data.ppiGoal, '/ap-breakdown' + qs(params))} /> : <Loading />}
 
       {idle.data && idle.data.items.length > 0 && (
         <div className="idle-alert" role="alert">

@@ -242,17 +242,21 @@ export function RangeControl({ value, onChange, today, custom = true }: {
 }
 
 // ---------------- KPI cards ----------------
-export type Kpi = { label: string; value: ReactNode; sub?: ReactNode; accent?: boolean; danger?: boolean };
+export type Kpi = { label: string; value: ReactNode; sub?: ReactNode; accent?: boolean; danger?: boolean; to?: string };
 export function KpiGrid({ cards }: { cards: Kpi[] }) {
   return (
     <div className="kpi-grid">
-      {cards.map(c => (
-        <div key={c.label} className={'kpi-card' + (c.accent ? ' accent' : '')}>
+      {cards.map(c => {
+        const body = <>
           <div className="kpi-label">{c.label}</div>
           <div className="kpi-value" style={c.danger ? { color: 'var(--red)' } : undefined}>{c.value}</div>
           {c.sub && <div className="kpi-sub">{c.sub}</div>}
-        </div>
-      ))}
+        </>;
+        const cls = 'kpi-card' + (c.accent ? ' accent' : '');
+        return c.to
+          ? <Link key={c.label} to={c.to} className={cls + ' kpi-link'} title={`See the ${c.label} breakdown`}>{body}</Link>
+          : <div key={c.label} className={cls}>{body}</div>;
+      })}
     </div>
   );
 }
